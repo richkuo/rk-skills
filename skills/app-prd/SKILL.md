@@ -62,12 +62,13 @@ Run `git status`, `git log --oneline -3`, `git remote -v`, `git remote get-url o
 3. `git remote get-url origin` fails, or `git remote -v` shows no `origin` line: **No remote**.
 4. `git ls-remote origin` fails with `origin` configured: stop and report the error. Its exit status cannot separate a network failure from an authentication failure or a missing remote repository, so select no case, create no repo, and push nothing.
 5. `git ls-remote origin` lists no refs and `git log` fails because the repo has no commits: **Empty repo with remote**.
-6. `git ls-remote origin` lists no refs and the local repo has commits: stop and ask the user which history to publish. Push nothing.
+6. `git ls-remote origin` lists no refs and the local repo has commits: **Unpublished local history**.
 7. Otherwise: **Normal repo**.
 
 The cases:
 
-- **No repo** or **No remote**: create a GitHub repository only after the user confirms its name, with `gh repo create <name> --private`. In the no-repo case, run `git init` first. Add the new repository as `origin`, then run this check again from rule 1.
+- **No repo** or **No remote**: create a GitHub repository only after the user confirms its name, with `gh repo create <name> --private`. In the no-repo case, run `git init` first. In the no-remote case with local commits, the same question names the current branch and its number of commits, and states that this history will be published to the new repository. Add the new repository as `origin`. When the user confirmed that publish, push the branch with `git push -u origin <branch>` and never ask the Unpublished local history question for it. Then run this check again from rule 1.
+- **Unpublished local history**: push nothing before the user answers. Ask the user whether to publish the local history to `origin`, and name the current branch and its number of commits in the question. On a yes, push the branch with `git push -u origin <branch>`, then run this check again from rule 1, which then selects Normal repo. On any other answer, stop and report that the PRD cannot land until `origin` has a default branch.
 - **Empty repo with remote**: bootstrap first. Create `main`, one **empty** initial commit (`git commit --allow-empty -m "Initial commit"` plus the attribution footer), and push it. Never put the PRD itself in the bootstrap commit.
 - **Normal repo**: continue with the worktree and PR flow (step 3).
 
