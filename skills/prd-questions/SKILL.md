@@ -56,4 +56,4 @@ One reply listing each decision in a compact sentence series, plus where it land
 | User picks "Other" with free text | Treat as the answer; fold it in verbatim, ask one follow-up only if it's internally contradictory |
 | An answer contradicts existing spec text elsewhere | Update every affected section; call out the ripple in your reply |
 | More than ~12 questions found | Still ask them all; batch each AskUserQuestion call by theme (pricing, privacy, lifecycle) |
-| A "question" is really a research task, not a user decision | Don't ask it; note it as a scoping task in the roadmap section |
+| A "question" is really a research task, not a user decision | Don't ask it. Add it to the `Scoping tasks (release scope)` subsection of the roadmap section, and name the section it blocks, per `app-prd` (Rules, Research items). When the PRD has no such subsection, add it with the fixed sentence that rule gives. Never add the task to the deferred features |
