@@ -257,6 +257,12 @@ model until you copy the template again.
   interpreters; CI owns checks.
 - **Fail-closed routing:** anything ambiguous classifies as read-only review;
   untrusted issue or PR authors never reach a push-capable route.
+- **Fork pull requests reach review only:** the pinned `claude-code-action`
+  skips pull requests from forks unless `allow_fork_prs` is `true`.
+  `claude-run.yml` sets it to `true` on the review route, which stages the PR
+  head itself and gates on the author association, and to `false` on every
+  push-capable route, so the action never pushes a fork's commits to a `pr-N`
+  branch.
 - **No job token on disk during review:** the review route keeps the job token
   out of git config and `$RUNNER_TEMP`. `claude-run.yml` sets the action's
   `allowed_non_write_users` input to a value that no GitHub login can equal, so
