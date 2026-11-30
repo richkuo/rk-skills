@@ -9,73 +9,111 @@ Turn a raw idea dump into a complete, implementable PRD committed to the target 
 
 ## Input
 
-- An idea dump: features, pricing, constraints, platform choices — usually messy prose. Optionally a target repo (defaults to the current checkout).
-- If no repo exists yet and the user named one, offer `gh repo create <name> --private` before proceeding.
+- An idea dump: features, pricing, constraints, platform choices, usually messy prose.
+- Optionally a target repo (defaults to the current checkout) and a named PRD file (defaults to `PRD.md` at the repo root). This file is the PRD file in every step below.
+
+## Rules
+
+Each rule applies to every PRD edit, first draft and revision, unless the rule names a condition.
+
+### Faithfulness (integrity-critical)
+
+- Transcribe every stated number, rate, duration, and rule **exactly**. Never paraphrase pricing tables or lifecycle windows.
+- Garbled or ambiguous input: make the best-effort interpretation in place **and** record the ambiguity per Research items. Never silently guess; never ask about things a sensible default covers.
+- Anything you inferred and were not told (for example an implied platform policy or an implied email type): say so inline.
+
+### Research items
+
+- A decision that the user must make goes to Open Questions, and the question names the section it affects.
+- A fact that needs research (for example whether a platform application programming interface (API) supports a behavior) is never asked, per `prd-questions`. Mark it inline as unverified and list it in the Post-MVP Roadmap section (MVP: minimum viable product) as a scoping task that names the section it blocks.
+- A scoping task defers nothing: the section it blocks stays in its release scope.
+
+### Executable spec
+
+- Every normative line must survive a literal reading. Ask whether an agent can follow the line exactly as written and still produce the wrong thing.
+- **Verify API claims against the installed software development kit (SDK) or type definitions.** Before the spec names a property, type, or signature, read the declaration at the deployment target. Examples: the `*.swiftinterface` files under `xcrun --sdk iphoneos --show-sdk-path` for an Apple platform, or a package's own `.d.ts` for a TypeScript package. Web documentation alone is insufficient evidence. A sample written against a legacy API proves nothing about its modern replacement (example: the legacy `VN*` Vision types).
+- **When the declaration cannot be read on this machine** (no installed SDK, package, or type declaration, as in a first draft in a new or empty repo): mark each API or platform claim as unverified inline, and list it as a scoping task per Research items.
+- **In-repo evidence outranks external documentation** (applies when the repo has code). A code comment that records a compile failure is ground truth. Contradict it only by reproducing the compile.
+- **Terminology edits sweep every dependent.** After the spec renames or forbids a mechanism, search the spec for each remaining mention: implementation orders, tables, checklists, acceptance criteria. When the repo has open issues, search them too.
+- **Realtime-path lines name the mechanism per component** (applies when the product has realtime paths). When components differ in units, coordinate spaces, or timelines, give each its own explicit statement.
+- **Spec review gate.** Spec pull requests get the same review gate as code pull requests: a `fix-pr-review-loop` run to LGTM, with the first review set by the pull request (PR) title score (step 3).
+
+### Self-check
+
+Before each push of the PRD file (step 3 and step 4), check the draft against the input and fix each failure before the push:
+
+1. Each number, rate, duration, and rule from the input appears in the PRD with the same value.
+2. Section numbers are unique.
+3. Each cross-reference (§-ref) resolves to a section that exists.
+4. Each inference is marked inline.
+5. Each Open Question and each scoping task names its section.
 
 ## Steps
 
-### 1. Check repo state
+### 1. Check repo state and find an existing PRD
 
-`git status`, `git log --oneline -3`, `git remote -v`, `git ls-remote origin`. Three cases:
+Run `git status`, `git log --oneline -3`, `git remote -v`, `git remote get-url origin`, and `git ls-remote origin`. Select the case from the first rule that applies:
 
-- **Normal repo**: proceed with the standard worktree + PR flow.
-- **Empty repo with remote** (no commits anywhere): bootstrap first. Create `main`, one **empty** initial commit (`git commit --allow-empty -m "Initial commit"` + attribution footer), push. Never put the PRD itself in the bootstrap commit.
-- **No repo/remote**: confirm repo creation with the user.
+1. `git status` fails: **No repo**.
+2. `git remote get-url origin` fails, or `git remote -v` shows no `origin` line: **No remote**.
+3. `git ls-remote origin` fails with `origin` configured: stop and report the error. Its exit status cannot separate a network failure from an authentication failure or a missing remote repository, so select no case, create no repo, and push nothing.
+4. `git ls-remote origin` lists no refs and `git log` fails because the repo has no commits: **Empty repo with remote**.
+5. `git ls-remote origin` lists no refs and the local repo has commits: stop and ask the user which history to publish. Push nothing.
+6. Otherwise: **Normal repo**.
 
-### 2. Draft `PRD.md`
+The cases:
 
-Structure (adapt section names to the product, keep the skeleton):
+- **No repo** or **No remote**: create a GitHub repository only after the user confirms its name, with `gh repo create <name> --private`. In the no-repo case, run `git init` first. Add the new repository as `origin`, then run this check again from rule 1.
+- **Empty repo with remote**: bootstrap first. Create `main`, one **empty** initial commit (`git commit --allow-empty -m "Initial commit"` plus the attribution footer), and push it. Never put the PRD itself in the bootstrap commit.
+- **Normal repo**: continue with the worktree and PR flow (step 3).
 
-1. Header table — product name, repo, platforms, status (**mark the MVP scope explicitly**, e.g. "Draft v0.1 — MVP scope"), last-updated date.
-2. **Product Overview** — what it does, for whom, the emotional/business core in plain language.
-3. **Goals** — 3-5 bullets.
-4. **Platforms & Technology** — a table: each app surface, domains, payments, database, storage, email, auth. Record deferred infrastructure explicitly ("to be provisioned later; design compatible from day one").
-5. Feature sections — accounts, core domain objects, creation flows, privacy rules. **Number every section** (§4.2 style).
-6. **Pricing** — exact rates in tables, worked examples labeled *illustrative*, discount rules with the user's own example numbers preserved.
-7. Lifecycle/operations sections — storage tiers, scheduling windows with computed buffers (show the arithmetic: base time + buffer = trigger point).
-8. **Notifications** — every trigger, plus the implied supporting set (invites, receipts, warnings) marked as implied.
-9. Per-platform parity section when there are multiple surfaces.
-10. **Open Questions** — numbered; see rule below.
-11. **Out of Scope (MVP)**.
-12. **Post-MVP Roadmap** — everything the user flagged as later.
+**Existing PRD.** Fetch the default branch and look for the PRD file on it, and in each open PR of this repository (step 3 lists them). When the file exists, revise it in place under the Rules, and never replace it with a new draft unless the user asks. When it does not exist, draft it at that path.
 
-### 3. Faithfulness rules (integrity-critical)
+### 2. Draft or revise the PRD
 
-- Transcribe every stated number, rate, duration, and rule **exactly**. Never paraphrase pricing tables or lifecycle windows.
-- Garbled or ambiguous input: make the best-effort interpretation in place **and** file the ambiguity in Open Questions. Never silently guess; never ask about things a sensible default covers.
-- Anything you inferred rather than were told (e.g. an implied App Store policy, an implied email type) — say so inline.
+Structure: adapt section names to the product. Keep each required item. An item marked *conditional* is included only when the product has what it names.
 
-### 3b. Executable-spec rules (apply to every PRD edit)
+1. Header table: product name, repo, platforms, status (**mark the MVP scope explicitly**, for example "Draft v0.1, MVP scope"), last-updated date.
+2. **Product Overview**: what it does, for whom, the emotional or business core in plain language.
+3. **Goals**: 3-5 bullets.
+4. **Platforms & Technology**: a table of each app surface, domains, payments, database, storage, email, auth. Record deferred infrastructure explicitly ("to be provisioned later; design compatible from day one").
+5. Feature sections: accounts, core domain objects, creation flows, privacy rules. **Number every section** (§4.2 style). Each flow states its **failure paths**: each step that can fail, what the user sees, and the resulting state of the data.
+6. **Invariants**: one statement per class for money, privacy, authorization, data-integrity, and irreversible-deletion invariants. State each class, or mark it as not applicable with a reason. `prd-to-issues` carries these into each issue.
+7. **Pricing** (*conditional*: the product charges money): exact rates in tables, worked examples labeled *illustrative*, discount rules with the user's own example numbers preserved.
+8. Lifecycle and operations sections (*conditional*: the product has lifecycle or operations behavior, for example storage tiers or scheduling windows): show the arithmetic for each computed window (base time + buffer = trigger point).
+9. **Notifications** (*conditional*: the product sends notifications): every trigger, plus the implied supporting set (invites, receipts, warnings) marked as implied.
+10. Per-platform parity section (*conditional*: the product has multiple surfaces).
+11. **Open Questions**: numbered; each names the section it affects (Rules, Research items).
+12. **Out of Scope (MVP)**.
+13. **Post-MVP Roadmap**: everything the user flagged as later, plus the scoping tasks from Research items, each naming the section it blocks.
 
-- Every normative line must survive a literal reading. Ask whether an agent can follow the line exactly as written and still produce the wrong thing.
-- **Verify API claims against the installed SDK or type definitions.** Before the spec names a property, type, or signature, read the declaration at the deployment target (`*.swiftinterface` under `xcrun --sdk iphoneos --show-sdk-path`, or the package's own `.d.ts`). Web documentation alone is insufficient evidence. A sample written against a legacy API (for example the `VN*` Vision types) proves nothing about its modern replacement.
-- **In-repo evidence outranks external documentation.** A code comment that records a compile failure is ground truth. Contradict it only by reproducing the compile.
-- **Terminology edits sweep every dependent.** After the spec renames or forbids a mechanism, search the spec and all open issues for each remaining mention: implementation orders, tables, checklists, acceptance criteria.
-- **Realtime-path lines name the mechanism per component.** When components differ in units, coordinate spaces, or timelines, give each its own explicit statement.
-- Spec pull requests get the same review gate as code pull requests.
+### 3. Land it
 
-### 4. Land it
+- **Branch.** Name it `<prefix>/prd-<product-slug>`. The prefix is the harness prefix from the CLAUDE.md Git Workflow section (`cc/` Claude Code, `cursor/` Cursor, `codex/` Codex). The slug is the product name lowercased, with each run of non-alphanumeric characters as one hyphen.
+- **Existing PRD PR.** List open PRs with `gh pr list --state open --limit 1000 --json number,headRefName,isCrossRepository,files` and keep each one with `isCrossRepository` false whose files include the PRD file. With one such PR, continue on its branch per step 4. With more than one, stop and ask the user which PR to continue.
+- **Name collision.** When the branch name exists locally or on `origin` and no open PR uses it, never delete or reuse that branch: add the next suffix (`-2`, then `-3`) that exists on neither.
+- **Worktree.** Create it per `work-on-issue` step 1 (its Target, Base, and Create parts), with this branch name in place of the issue branch name. To continue on an existing PR branch, use that step's Resume commands for a local-only or remote-only branch.
+- Run the Self-check, then commit the PRD file, push, and open a PR. Attribution footer on the PRD file itself, the commit, and the PR body (`Created`).
+- **PR format.** Title type and scope: `docs(prd): <summary>`, for the commit too. The CLAUDE.md Pull Requests section owns the title bracket and the body sections. The PR closes no issue, so take the standalone score from the `validate-issue` step 6 formula. The first review follows that score: a score below 25 selects the Sonnet first review.
 
-Worktree off latest `origin/main`, branch `cc/prd`, commit `PRD.md`, push, open a PR. Attribution footer on the PRD file itself, the commit, and the PR body (`Created`).
-
-### 5. Iterate on the same PR
+### 4. Iterate on the same PR
 
 For each user revision:
 
-- Edit, commit, push to the **same branch** — one PR accumulates the whole draft history.
+- Edit, run the Self-check, commit, and push to the **same branch**. One PR accumulates the whole draft history.
 - Rename sweeps: `grep -c` first, replace all occurrences and casing variants, fix grammar fallout (a/an).
-- Flip the PRD file's footer verb to `Updated` on first revision; commits use `Updated` thereafter.
-- Reply with what changed in one or two sentences. Do not recap the document.
+- Flip the PRD file's footer verb to `Updated` on the first revision; commits use `Updated` from then on.
+- Reply with what changed in one or two sentences, per the Response Style section of CLAUDE.md/AGENTS.md.
 
 ## Output
 
-PR URL plus a one-line summary of coverage and where the open questions are listed. The PR merges when the user says so, after the review gate above (a `fix-pr-review-loop` run to LGTM on the PRD PR) — typically once the `prd-questions` stage empties the Open Questions section.
+PR URL plus a one-line summary of coverage and where the open questions are listed. The PR merges when the user says so, after the spec review gate (Rules, Executable spec), typically once the `prd-questions` stage empties the Open Questions section.
 
 ## Failure modes
 
 | Situation | Do this |
 |---|---|
-| Empty repo, no base branch | Bootstrap `main` with an empty commit first — never commit the PRD directly to main |
+| Empty repo, no base branch | Bootstrap `main` with an empty commit first; never commit the PRD directly to main |
 | User's numbers seem inconsistent (e.g. discount examples) | Record them verbatim, add an Open Question showing the inferred rule |
-| User states requirements mid-iteration contradicting earlier ones | Latest wins; update every section it touches, not just the nearest one |
-| Tempted to fill a spec gap with a plausible invention | Open Question instead |
+| User states requirements mid-iteration contradicting earlier ones | Latest wins; search the whole PRD and update every section it touches |
+| Tempted to fill a spec gap with a plausible invention | Open Question for a user decision, or a scoping task for a research item (Rules, Research items) |
