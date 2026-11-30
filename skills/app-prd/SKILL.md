@@ -27,6 +27,7 @@ Each rule applies to every PRD edit, first draft and revision, unless the rule n
 - A decision that the user must make goes to Open Questions, and the question names the section it affects.
 - A fact that needs research (for example whether a platform application programming interface (API) supports a behavior) is never asked, per `prd-questions`. Mark it inline as unverified and list it in the Post-MVP Roadmap section (MVP: minimum viable product) as a scoping task that names the section it blocks.
 - A scoping task defers nothing: the section it blocks stays in its release scope.
+- The PRD itself must say so, because `prd-to-issues` reads only the PRD and keeps deferred roadmap features out of the release. Put the scoping tasks in their own subsection of the roadmap section, titled `Scoping tasks (release scope)`, apart from the deferred features. Start that subsection with this sentence: "Each task below is research that the current release needs. It belongs to the release of the section that it blocks. It is no deferred feature, and it needs no user decision."
 
 ### Executable spec
 
@@ -40,13 +41,15 @@ Each rule applies to every PRD edit, first draft and revision, unless the rule n
 
 ### Self-check
 
-Before each push of the PRD file (step 3 and step 4), check the draft against the input and fix each failure before the push:
+Before each push of the PRD file (step 3 and step 4), check the draft against the current input and fix each failure before the push.
 
-1. Each number, rate, duration, and rule from the input appears in the PRD with the same value.
+The current input is the latest value that the user stated for each number, rate, duration, and rule. For a new PRD, it is the idea dump as changed by each later revision request, in order. For a revision of an existing PRD (step 1), it is that PRD as it was before this run, as changed by each revision request, in order. A value that a later request replaced or deleted is no longer part of the current input.
+
+1. Each number, rate, duration, and rule in the current input appears in the PRD with the same value. A value that a later request replaced or deleted does not remain in the PRD, and the check never restores it.
 2. Section numbers are unique.
 3. Each cross-reference (§-ref) resolves to a section that exists.
 4. Each inference is marked inline.
-5. Each Open Question and each scoping task names its section.
+5. Each Open Question and each scoping task names its section, and each scoping task sits in the `Scoping tasks (release scope)` subsection.
 
 ## Steps
 
@@ -54,12 +57,13 @@ Before each push of the PRD file (step 3 and step 4), check the draft against th
 
 Run `git status`, `git log --oneline -3`, `git remote -v`, `git remote get-url origin`, and `git ls-remote origin`. Select the case from the first rule that applies:
 
-1. `git status` fails: **No repo**.
-2. `git remote get-url origin` fails, or `git remote -v` shows no `origin` line: **No remote**.
-3. `git ls-remote origin` fails with `origin` configured: stop and report the error. Its exit status cannot separate a network failure from an authentication failure or a missing remote repository, so select no case, create no repo, and push nothing.
-4. `git ls-remote origin` lists no refs and `git log` fails because the repo has no commits: **Empty repo with remote**.
-5. `git ls-remote origin` lists no refs and the local repo has commits: stop and ask the user which history to publish. Push nothing.
-6. Otherwise: **Normal repo**.
+1. `git status` fails and no `.git` entry exists in the current directory or in any parent directory: **No repo**. Test for the entry with `d=$PWD; until [ -e "$d/.git" ] || [ "$d" = / ]; do d=$(dirname "$d"); done; [ -e "$d/.git" ]`, which fails when no entry exists. Never decide this case from the text of the git error.
+2. `git status` fails and a `.git` entry exists: git refused to open a repository that exists (for example "detected dubious ownership"). Stop and report the error. Run no `git init`, create no repository, and push nothing.
+3. `git remote get-url origin` fails, or `git remote -v` shows no `origin` line: **No remote**.
+4. `git ls-remote origin` fails with `origin` configured: stop and report the error. Its exit status cannot separate a network failure from an authentication failure or a missing remote repository, so select no case, create no repo, and push nothing.
+5. `git ls-remote origin` lists no refs and `git log` fails because the repo has no commits: **Empty repo with remote**.
+6. `git ls-remote origin` lists no refs and the local repo has commits: stop and ask the user which history to publish. Push nothing.
+7. Otherwise: **Normal repo**.
 
 The cases:
 
@@ -67,7 +71,7 @@ The cases:
 - **Empty repo with remote**: bootstrap first. Create `main`, one **empty** initial commit (`git commit --allow-empty -m "Initial commit"` plus the attribution footer), and push it. Never put the PRD itself in the bootstrap commit.
 - **Normal repo**: continue with the worktree and PR flow (step 3).
 
-**Existing PRD.** Fetch the default branch and look for the PRD file on it, and in each open PR of this repository (step 3 lists them). When the file exists, revise it in place under the Rules, and never replace it with a new draft unless the user asks. When it does not exist, draft it at that path.
+**Existing PRD.** Fetch the default branch and look for the PRD file on it, and on the branch of the open PRD PR (step 3 defines a PRD PR). When the file exists, revise it in place under the Rules, and never replace it with a new draft unless the user asks. When it does not exist, draft it at that path.
 
 ### 2. Draft or revise the PRD
 
@@ -85,15 +89,16 @@ Structure: adapt section names to the product. Keep each required item. An item 
 10. Per-platform parity section (*conditional*: the product has multiple surfaces).
 11. **Open Questions**: numbered; each names the section it affects (Rules, Research items).
 12. **Out of Scope (MVP)**.
-13. **Post-MVP Roadmap**: everything the user flagged as later, plus the scoping tasks from Research items, each naming the section it blocks.
+13. **Post-MVP Roadmap**, in two subsections. `Deferred features`: everything the user flagged as later. `Scoping tasks (release scope)`: the scoping tasks from Research items (Rules), under the fixed sentence that rule gives, each naming the section it blocks.
 
 ### 3. Land it
 
 - **Branch.** Name it `<prefix>/prd-<product-slug>`. The prefix is the harness prefix from the CLAUDE.md Git Workflow section (`cc/` Claude Code, `cursor/` Cursor, `codex/` Codex). The slug is the product name lowercased, with each run of non-alphanumeric characters as one hyphen.
-- **Existing PRD PR.** List open PRs with `gh pr list --state open --limit 1000 --json number,headRefName,isCrossRepository,files` and keep each one with `isCrossRepository` false whose files include the PRD file. With one such PR, continue on its branch per step 4. With more than one, stop and ask the user which PR to continue.
-- **Name collision.** When the branch name exists locally or on `origin` and no open PR uses it, never delete or reuse that branch: add the next suffix (`-2`, then `-3`) that exists on neither.
+- **Existing PRD PR.** A PRD PR is an open PR of this repository that passes both tests: it changes the PRD file and no other file, and its head branch is named `<prefix>/prd` or `<prefix>/prd-<slug>` with a harness prefix. List open PRs with `gh pr list --state open --limit 1000 --json number,headRefName,isCrossRepository,files` and keep each one with `isCrossRepository` false that passes both tests. With one PRD PR, continue on its branch per step 4. With more than one, stop and ask the user which PR to continue.
+- **Other PRs that change the PRD file.** An open PR that changes the PRD file and fails a test above (for example a feature PR that also updates the PRD) is no PRD PR. Never push to it and never include it in the PRD PR tally, unless the user names that PR as the one to continue. Name it in the Output, because its PRD edits can conflict with this run.
+- **Name collision.** When the branch name exists locally or on `origin`, and it is not the branch of the PRD PR that this run continues, never delete or reuse that branch: add the next suffix (`-2`, then `-3`) that exists on neither.
 - **Worktree.** Create it per `work-on-issue` step 1 (its Target, Base, and Create parts), with this branch name in place of the issue branch name. To continue on an existing PR branch, use that step's Resume commands for a local-only or remote-only branch.
-- Run the Self-check, then commit the PRD file, push, and open a PR. Attribution footer on the PRD file itself, the commit, and the PR body (`Created`).
+- Run the Self-check, then commit the PRD file, push, and open a PR. Attribution footer on the PRD file itself, the commit, and the PR body. The PR body is a new artifact and uses `Created`. The PRD file footer and the commit use `Created` only when this run creates the PRD file. When the PRD file existed before this run, both use `Updated`.
 - **PR format.** Title type and scope: `docs(prd): <summary>`, for the commit too. The CLAUDE.md Pull Requests section owns the title bracket and the body sections. The PR closes no issue, so take the standalone score from the `validate-issue` step 6 formula. The first review follows that score: a score below 25 selects the Sonnet first review.
 
 ### 4. Iterate on the same PR
@@ -102,7 +107,7 @@ For each user revision:
 
 - Edit, run the Self-check, commit, and push to the **same branch**. One PR accumulates the whole draft history.
 - Rename sweeps: `grep -c` first, replace all occurrences and casing variants, fix grammar fallout (a/an).
-- Flip the PRD file's footer verb to `Updated` on the first revision; commits use `Updated` from then on.
+- On the first revision, change the PRD file's footer verb to `Updated` when it is still `Created`; commits use `Updated` from then on.
 - Reply with what changed in one or two sentences, per the Response Style section of CLAUDE.md/AGENTS.md.
 
 ## Output
