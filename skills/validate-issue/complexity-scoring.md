@@ -1,22 +1,6 @@
 # Complexity scoring procedure
 
-The canonical formula and both routing tables live only in the main skill (step 6).
-
-## Contents
-
-- [What the score is](#what-the-score-is)
-- [Grading rules](#grading-rules)
-- [Build the edit list first](#build-the-edit-list-first)
-- [Axis anchors](#axis-anchors)
-  - [Scope](#scope-feeds-volume)
-  - [Coupling](#coupling-feeds-volume-and-the-capability-floor)
-  - [Risk](#risk-feeds-capability)
-  - [Uncertainty](#uncertainty-feeds-capability)
-  - [Verification](#verification-feeds-volume)
-- [Compute and report](#compute-and-report)
-- [Reachable scores](#reachable-scores)
-- [Golden examples](#golden-examples-consistency-checklist)
-- [Routing details](#routing-details)
+The canonical formula lives only in the main skill (step 6). The routing tables live only in [routing.md](routing.md).
 
 ## What the score is
 
@@ -30,7 +14,7 @@ Five grades route the issue; each answers one question about the correct impleme
 | Scope | How many files change? | Volume |
 | Verification | What proof does the builder need, and can it run locally? | Volume |
 
-Capability sets the band, so the validate route, the build route, the plan stage, and the first reviewer all follow Capability (see Reachable scores). Volume is the size inside the band, and it never moves the score across a band edge. The grades are the source of truth; a consumer that needs one grade reads it from the rationale line.
+Capability sets the band, so the validate route, the build route, the plan stage, and the first reviewer all follow Capability. Volume is the size inside the band. It is at most 24, so it never moves the score across a band edge. The grades are the source of truth; a consumer that needs one grade reads it from the rationale line.
 
 ## Grading rules
 
@@ -39,8 +23,8 @@ Capability sets the band, so the validate route, the build route, the plan stage
 3. Cite one piece of evidence per grade: a file count, a named shared mechanism, a named persisted write, an open design question, or a test kind.
 4. When two anchors fit, take the higher one.
 5. Grade 2 needs its anchor like every other grade; it is never a default.
-6. The safety class (money, data integrity, security, auto-protective logic) has the Risk floors stated under the Risk anchors.
-7. Recompute the score from the five grades before you post it. A missing title prefix in a repository that follows the `[C<score>]` convention, a prefix that differs from the recomputed score in either direction, or a rationale line whose grades differ is an update (step 8). A lower score lands only with the `Differs:` and `Axes:` evidence step 8 requires.
+6. Recompute the score from the five grades before you post it. Step 8 decides whether a difference from the issue is an update.
+7. Write all five grades in the rationale line and in the verdict line as `Capability 2 (Risk 3, Uncertainty 2 — <driver reason>); Volume 12 (Scope 2, Coupling 2, Verification 2)`. The driver is the axis and grade that set Capability: the higher of Risk and Uncertainty, or the Coupling floor.
 
 ## Build the edit list first
 
@@ -110,46 +94,12 @@ Grades 0 and 1 are checkable: compare the sites the issue names with the sites t
 
 Grade the proof the correct implementation needs, including the tests the change must add or rewrite. The tests the issue happens to mention set no grade.
 
-## Compute and report
-
-Apply the step-6 formula to the five grades. Write all five grades in the rationale line and in the verdict line, in this shape:
-
-`Capability 2 (Risk 3, Uncertainty 2 — <driver reason>); Volume 12 (Scope 2, Coupling 2, Verification 2)`
-
-The driver is the axis and grade that set Capability: the higher of Risk and Uncertainty, or the Coupling floor. The verdict also carries the step-8 `Axes:` block, one line per axis with its grade and evidence, and a `Differs:` line for each grade the issue states differently.
-
-## Reachable scores
-
-Volume is always even. Capability 0 and 1 need Coupling 2 or lower, so their Volume is at most 20.
-
-| Capability | Scores |
-|---|---|
-| 0 | 0 to 20 |
-| 1 | 25 to 45 |
-| 2 | 50 to 74 |
-| 3 | 75 to 99 |
-
-Scores 21 to 24 and 46 to 49 cannot occur. Each band holds exactly one Capability grade, so the plan stage runs exactly at Capability 3.
-
 ## Golden examples (consistency checklist)
 
 | Axes (S,C,R,U,V) | Capability | Volume | Score | Score rationale |
 |---|---|---|---|---|
-| (4,0,0,0,0) | 0 | 8 | **8** | Scope raises Volume without raising Capability |
-| (4,2,1,1,4) | 0 | 20 | **20** | The largest Capability 0 score: a mechanical grind stays on Sonnet at high |
-| (0,0,2,0,0) | 1 | 0 | **25** | Risk 2 alone moves the build to Opus |
-| (0,0,0,4,0) | 3 | 0 | **75** | Uncertainty 4 maps to Capability 3 |
-| (0,4,1,1,0) | 2 | 8 | **58** | Coupling 4 forces Capability 2 |
+| (4,2,1,1,4) | 0 | 20 | **20** | The largest Capability 0 score: a mechanical grind stays in band 0 |
 | (0,3,0,0,0) | 2 | 6 | **56** | Coupling 3 is the floor boundary and forces Capability 2 |
 | (0,2,0,0,0) | 0 | 4 | **4** | Coupling 2 sits below the floor and forces nothing |
-| (0,0,4,0,0) | 3 | 0 | **75** | Risk 4 maps to Capability 3 |
 | (0,0,3,0,0) | 2 | 0 | **50** | Risk 3 maps to Capability 2, so score 50 opens band 2 |
-| (2,2,3,2,2) | 2 | 12 | **62** | The common shape: one persisted write with a known mechanism |
 | (2,2,4,3,3) | 3 | 14 | **89** | A money path at Risk 4 with an open design choice; plan yes |
-
-## Routing details
-
-- The main skill's band table owns the `plan` signal, planner, builder, and effort; its first-review table owns every first-review boundary, and each row starts on a band edge, so a moved edge that a first-review row starts on moves that table, and any other edge change leaves it unchanged. Fable effort defaults are owned by CLAUDE.md; re-review step-down by `skills/fix-pr-review/rereview-routing.md`.
-- Build capability never decreases as the band rises.
-- A missing score (no `[C<score>]` prefix at all; a literal `[C0]` is a real score) routes as the highest band at validate, build, and review until a validation stamps the traced score on the issue (step 8).
-- When validation produces a higher band than the title, revalidate once on the higher route and restamp every stale routing stamp per step 8. A lower traced score restamps the title and rationale line down per step 8, and every stage that reads the issue after the edit lands routes on it. A read-only validator rescore that writes no issue edit never lowers routing: the milestone pipeline keeps the band it already chose from the title for that run. The safety carve-out (money, data integrity, security, auto-protective logic) forces the capable path when Risk was under-scored.

@@ -22,7 +22,7 @@ The **EARLIEST** `@<bot> … review` trigger comment on the PR (a body that is o
 
 ### The step-down ladder (Claude cycles)
 
-**Every reviewer above the standard trigger runs one blocking cycle only.** The standard trigger `@claude review` runs Opus 5.5 at high (`validate-issue` step 6). A heavier cycle 1 steps down to it on the first blocking re-review, and it repeats for every blocking cycle after that:
+**Every reviewer above the standard trigger runs one blocking cycle only.** The standard trigger `@claude review` runs Opus 5.5 at high (`validate-issue` `routing.md`). A heavier cycle 1 steps down to it on the first blocking re-review, and it repeats for every blocking cycle after that:
 
 | Cycle-1 reviewer | Every blocking re-review |
 |---|---|
@@ -41,7 +41,7 @@ Codex has no ladder: its cycle-1 trigger repeats for every blocking re-review. N
 **The fallback applies ONLY when the PR carries no cycle-1 trigger comment**, none at all or none left after the skip. Read in this order and stop at the first hit:
 
 1. **A stamped `PR review:` line** in the linked issue's Execution block. It is no score source; it selects the reviewer directly. On Claude, stamped `sonnet` or `haiku` posts `@claude sonnet review`, and stamped `opus` or `fable` posts the standard `@claude review` with no effort suffix. A stamped bare `@claude review` counts as `opus`, with or without an `effort:<tier>`; a line that names the standard `@claude` trigger in prose selects nothing here, and the band decides. A stamp that matches no admitted row of `fix-pr-review-loop` step 1 also selects nothing, the band decides, and the disposition names the ignored stamp. On Codex, map the stamp per Codex cycles above.
-2. **The band.** The rows below are the rows of the first-review table in `validate-issue` step 6, which owns every boundary; read the band there and take the matching row here. Read the score from the `[C<score>, …]` bracket in the PR title, then the `[C<score>]` prefix of the closed issue.
+2. **The band.** The rows below are the rows of the first-review table in `validate-issue` `routing.md`, which owns every boundary; read the band there and take the matching row here. Read the score from the `[C<score>, …]` bracket in the PR title, then the `[C<score>]` prefix of the closed issue.
 
 | Owner's first-review row | Claude fallback trigger | Codex fallback trigger |
 |---|---|---|

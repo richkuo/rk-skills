@@ -20,7 +20,7 @@ flowchart LR
     C -- LGTM --> E([issue complete])
 ```
 
-Issues carry a **complexity score** (`C0` to `C100`) in the title and a `plan: yes|no` signal on the first line. The score routes the validate model, the build model and effort, and the first reviewer; `validate-issue` step 6 owns the band table, and an Execution block stamp overrides the validate model or effort. `plan` is `yes` at score 75 or higher, and a plan is then posted before the build. Below score 90 the plan runs on Opus 5.5 at `high`. At score 90 or higher, or with no score, it runs on Fable 5.2 at `high`. A `Plan model:` stamp picks the model, and a Fable plan below score 90 runs at `medium`. A pipeline plan stage never runs at `xhigh`. "Fable" skills hand part of the work to a subagent on the Fable 5.2 model; it runs at `high` by default, at `medium` for a plan on an issue scored below 90, and at `xhigh` only when you ask for it.
+Issues carry a **complexity score** (`C0` to `C100`) in the title and a `plan: yes|no` signal on the first line. The score routes the validate model, the build model and effort, and the first reviewer; `validate-issue` `routing.md` owns the band table, and an Execution block stamp overrides the validate model or effort. `plan` is `yes` at score 75 or higher, and a plan is then posted before the build. Below score 90 the plan runs on Opus 5.5 at `high`. At score 90 or higher, or with no score, it runs on Fable 5.2 at `high`. A `Plan model:` stamp picks the model, and a Fable plan below score 90 runs at `medium`. A pipeline plan stage never runs at `xhigh`. "Fable" skills hand part of the work to a subagent on the Fable 5.2 model; it runs at `high` by default, at `medium` for a plan on an issue scored below 90, and at `xhigh` only when you ask for it.
 
 ### Issue skills
 
@@ -31,7 +31,7 @@ Issues carry a **complexity score** (`C0` to `C100`) in the title and a `plan: y
 | `validate-issue` | Fact-checks an issue against the code with file and line references, checks the approach, and rescores it up or down. Stops as blocked when the issue or its central claim cannot be verified. Recommends closure, with code evidence, when the issue is already completed or invalid; it closes the issue only when you reply "close issue". |
 | `validate-issue-loop` | Runs `validate-issue`, applies the verdict's fixes to the issue, then hands off to `work-on-issue-loop`. Never plans; its report says when a plan was due. |
 | `github-issue-format` | Reference skill: the required issue format. Loaded before any issue is filed or edited. |
-| `work-on-issue` | Implements an issue in an isolated git worktree, builds to the newest trusted plan, one posted by the user or a collaborator (plans from other authors are named and skipped; deviations named in the PR), verifies, and opens a PR that closes the issue. An optional `targetBranch` replaces the default branch as worktree and PR base. |
+| `work-on-issue` | Implements an issue in an isolated git worktree, builds to the newest trusted plan, one posted by the user or a collaborator (plans from other authors are named and skipped; deviations named in the PR), stops on a blocked plan from a trusted author when no trusted plan is newer, verifies, and opens a PR that closes the issue. An optional `targetBranch` replaces the default branch as worktree and PR base. |
 | `work-on-issue-loop` | Runs `work-on-issue`, triggers the first review, then delegates to `fix-pr-review-loop` until the PR gets an LGTM. |
 | `issueplan` | A Plan subagent on the session's model writes the plan by default; ask for "in session" to plan in the main session with no subagent. The skill checks the plan, posts the plan to the issue (or presents it when there is no issue), and stops. It never builds; `work-on-issue` builds from the posted plan. |
 
@@ -41,7 +41,7 @@ Issues carry a **complexity score** (`C0` to `C100`) in the title and a `plan: y
 |-------|--------------|
 | `fix-pr-review` | Reads every unaddressed review comment, inline thread, and failing check from trusted authors (the review bots, `OWNER`, `MEMBER`, `COLLABORATOR`, and the invoking user on a local run; feedback from anyone else is listed as not acted on), re-checks each against the code, fixes what holds up, resolves merge conflicts, replies point by point, and requests a fresh review from `@claude` (or `@codex` with a `codex` argument). |
 | `fix-pr-review-loop` | Repeats `fix-pr-review` after every review until approval. After 5 rounds it accepts the first LGTM even with non-blocking notes. Escalates when 4 or more cycles keep raising blocking findings in code the loop itself added. |
-| `pr-review` | Reference skill: the required review comment format (verdict line, findings, materiality filter, completeness passes that gate `LGTM`). Loaded before a review is written. |
+| `pr-review` | Reference skill: the required review comment format (verdict line, findings, materiality filter, review rules that gate `LGTM`). Loaded before a review is written. |
 
 ### Docs and release skills
 
