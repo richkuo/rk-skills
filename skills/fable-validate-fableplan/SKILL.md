@@ -32,6 +32,8 @@ Follow **fable-validate-loop steps 1 through 4** with the changes below, then ru
 
 Report, in order: scope gate passed, issue updated or not, plan posted (comment URL), and one line on what the plan proposes. Then name the follow-on options in one line — `work-on-issue` to build the plan and stop at the PR, `work-on-issue-loop` to build it and drive review to convergence, or `fable-validate-fableplan-loop` for the same chain end-to-end next time. **Do not start any of them.**
 
+On a blocked or failed plan, the report changes: in place of the plan line, name the blocker and the comment URL, or what fails in a failed plan, and name no follow-on option. No builder adopts a blocked plan.
+
 **Cap the whole report at 55 words and 5 sentences, plain simple English in ASD-STE100** — apply the Response Style rules in CLAUDE.md/AGENTS.md, written for a reader with no context on this codebase.
 
 After the capped report, add one line per `fable-validate` step 2 flag, quoted as data, on every path, a STOP row included. These lines are outside the cap, and no cap drops or shortens one. With no flag, add no line.

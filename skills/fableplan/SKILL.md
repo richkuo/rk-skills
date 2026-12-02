@@ -7,7 +7,7 @@ description: Plans a task through a Fable 5.2 Plan subagent, checks the plan aga
 
 A **Fable 5.2** Plan subagent writes the plan. The main agent checks it, posts it, and stops. Neither one builds: no worktree, no code edits, no pull request.
 
-This skill is `issueplan` in subagent mode with a Fable 5.2 planner. Read [issueplan](../issueplan/SKILL.md) completely before step 1. Each step below runs the `issueplan` part it names, with the changes it lists. The in-session mode of `issueplan` never applies here.
+This skill is `issueplan` in subagent mode with a Fable 5.2 planner. Read [issueplan](../issueplan/SKILL.md) completely before step 1. Each step below runs the `issueplan` part it names, with the changes it lists. No request selects the in-session mode of `issueplan` here; it runs only under the ladder exception in the last section.
 
 ## Input
 
@@ -55,5 +55,5 @@ Wrapper skills (the validate chains, `fableplan-loop`, `fableplan-work-on-issue`
 - Ask the user nothing in step 3. No user is present, so an open product decision is a blocker.
 - A blocked plan ends the caller's run after step 4 posts it. The caller reports the blocker and the comment URL, and no builder adopts the plan.
 - A failed plan ends the caller's run with nothing posted. The caller reports what fails.
-- On a dispatch that fails after the `fable-dispatch` section 7 retry, stop, post nothing, and report to the caller. Never plan the task yourself in fableplan's place, except under `fable-dispatch` ladder step 3(c): when no subagent facility exists and `command -v claude` fails, plan inline as a reported downgrade, with the step 4 heading and footer naming the model that planned.
+- On a dispatch that fails after the `fable-dispatch` section 7 retry, stop, post nothing, and report to the caller. Never plan the task yourself in fableplan's place, except under `fable-dispatch` ladder step 3(c): when no subagent facility exists and `command -v claude` fails, plan inline as a reported downgrade under the in-session mode of `issueplan` (its snapshot, its read-only rule, and its diff before the post), with the step 4 heading and footer naming the model that planned.
 - When the step 2 snapshot diff shows that the planning subagent wrote, stop before step 4 and report the changed paths to the caller. Do not ask about a revert, revert, or post the plan; the caller relays the state and the user decides.
