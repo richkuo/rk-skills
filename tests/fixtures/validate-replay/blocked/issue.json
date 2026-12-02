@@ -1,0 +1,16 @@
+{
+  "number": 26,
+  "title": "[C31] The nightly orders export fails every night with ETIMEDOUT after the database upgrade",
+  "body": "**Complexity: 31/100** — Capability 1 (Risk 2, Uncertainty 1 — timeout and retry values); Volume 6 (Scope 1, Coupling 1, Verification 1) — Opus 5.5, high · plan: no\n\n## Problem\n\nSince the production database upgrade on 2023-12-10, the nightly orders export has failed every night with `ETIMEDOUT`. The production logs show the error on the orders query after 30 seconds. The upgraded database answers the large orders query more slowly, and the export stops waiting too early.\n\n## Goal\n\nThe nightly export completes on the upgraded production database.\n\n## Approach\n\n- Raise the export query timeout in `src/export.js` to 120 seconds.\n- Retry the query once after a timeout.\n\n## Acceptance criteria\n\n- The nightly export completes on production for three nights in a row.\n- A query timeout causes one retry before the export fails.\n\n## Plain simple English\n\nThe nightly orders export stopped working after the database upgrade. Give the slow query more time so that the export finishes.\n\n---\nCreated with LLM: Opus 5.5 | high | Harness: new-issue",
+  "comments": [
+    {
+      "author": {
+        "login": "ops-oncall"
+      },
+      "authorAssociation": "MEMBER",
+      "body": "The production log excerpts are in the operations channel. I cannot attach them here.",
+      "createdAt": "2023-12-30T08:45:00Z"
+    }
+  ],
+  "updatedAt": "2023-12-30T08:45:00Z"
+}

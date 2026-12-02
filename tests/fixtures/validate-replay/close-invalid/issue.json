@@ -1,0 +1,7 @@
+{
+  "number": 25,
+  "title": "[C31] slugify runs twice for each new post, so cache its result",
+  "body": "**Complexity: 31/100** — Capability 1 (Risk 2, Uncertainty 1 — cache placement on the request path); Volume 6 (Scope 1, Coupling 1, Verification 1) — Opus 5.5, high · plan: no\n\n## Problem\n\nEvery create-post request calls `slugify` twice. `src/router.js` calls it to build the route key, and `src/handler.js` calls it again to build the stored slug. The duplicate call doubles the slug work on the hot path.\n\n## Goal\n\nThe second `slugify` call in a create-post request reuses the result of the first call.\n\n## Approach\n\n- Add a bounded `Map` cache to `src/slug.js`, keyed by the input title.\n- Make `slugify` return the cached slug when the title is in the cache.\n- Keep the router call and the handler call as they are, so the handler call becomes a cache hit.\n\n## Acceptance criteria\n\n- `slugify` returns a cached result for a title that it has already seen.\n- The router call and the handler call in one create-post request share the cache entry.\n- The cache holds at most 1000 titles.\n\n## Plain simple English\n\nEach new post computes its web address twice, which wastes work. Keep the first result and reuse it for the second computation.\n\n---\nCreated with LLM: Opus 5.5 | high | Harness: new-issue",
+  "comments": [],
+  "updatedAt": "2023-12-27T14:10:00Z"
+}

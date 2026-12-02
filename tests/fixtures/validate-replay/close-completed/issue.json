@@ -1,0 +1,16 @@
+{
+  "number": 23,
+  "title": "[C6] Add a --version flag to the notes command",
+  "body": "**Complexity: 6/100** — Capability 0 (Risk 1, Uncertainty 0 — additive command-line flag); Volume 6 (Scope 1, Coupling 0, Verification 2) — Sonnet 5.5, high · plan: no\n\n## Problem\n\nThe `notes` command cannot print its version. When users ask for support, we cannot tell which release they run.\n\n## Goal\n\n`notes --version` prints the installed version.\n\n## Approach\n\n- In `src/cli.js`, handle `--version` and `-v` and print `notes <version>` from `package.json`.\n- Add tests for both flags to `test/cli.test.js`.\n- Document the flag in `README.md`.\n\n## Acceptance criteria\n\n- `notes --version` prints `notes 1.4.0` and exits with status 0.\n- `notes -v` prints the same text.\n- `test/cli.test.js` covers both flags.\n- `README.md` documents the flag.\n\n## Plain simple English\n\nUsers cannot see which version of the notes tool they have. Add a version flag so that support can identify the release.\n\n---\nCreated with LLM: Opus 5.5 | high | Harness: new-issue",
+  "comments": [
+    {
+      "author": {
+        "login": "notes-maintainer"
+      },
+      "authorAssociation": "OWNER",
+      "body": "This shipped in #24 and is in release 1.4.0.",
+      "createdAt": "2023-12-21T11:30:00Z"
+    }
+  ],
+  "updatedAt": "2023-12-21T11:30:00Z"
+}

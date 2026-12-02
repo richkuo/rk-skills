@@ -164,6 +164,38 @@ Copies the skills and workflow scripts into `~/.claude/`; add `--project` for th
 
 The plugin auto-discovers `skills/`, the `/commit` command, and `workflows/`, and auto-updates; `CLAUDE.md` is a reference only. Plugin workflows are namespaced, so the milestone script runs as `rk-skills:milestone-pipeline`. Restart Claude Code, then trigger any skill by name, e.g. `/fableplan <task>`. To install one skill, copy its whole `skills/<name>/` directory into `~/.claude/skills/<name>/`: some skills keep support files beside `SKILL.md`.
 
+## Tests
+
+The Check skills workflow runs these checks on every pull request. Run them from a clone with Bun:
+
+```sh
+bun bin/check-skills.mjs                       # skill frontmatter and emoji check
+bun tests/milestone-pipeline.integration.mjs   # milestone pipeline with supplied validation results
+bun tests/guide-contract.integration.mjs       # agent guide contract steps; set RK_CLAUDE_BIN to also run the Claude Code permission cases
+bun tests/validate-replay.integration.mjs      # validator replay runner with a stub CLI (needs a Linux container runtime)
+```
+
+### Validator replay
+
+`tests/validate-replay.eval.mjs` runs the same fixture issues through two versions of the `validate-issue` skill and compares their step 8 verdicts. The corpus in `tests/fixtures/validate-replay/` has six cases: a refuted claim (update Yes), an accurate issue (update No), a goal that already holds (close as Completed), a refuted premise (close as Invalid), a central claim with no evidence (Validation blocked), and a shared-state proposal with incompatible lifetimes (Infeasible architecture, Contradicts consistency). Each case holds a small repository tree, `issue.json`, `timeline.json`, and an `expected.json` that explains the planted condition and gives the expected verdict, the named claim and finding statuses, and a grade and tolerance for each axis on the update form.
+
+Live run, opt-in and never in CI:
+
+```sh
+ANTHROPIC_API_KEY=... bun tests/validate-replay.eval.mjs --old main --new HEAD
+bun tests/validate-replay.eval.mjs --old main --new-dir ../rk-skills-edit --runs 5 --case shared-state
+```
+
+- `--old <ref>` with `--new <ref>` or `--new-dir <path>`. Each ref resolves once to a commit in the checkout (or `--repo <path>`), and the runner archives its complete `skills/` tree plus each repository file that the `validate-issue` files link to. `--new-dir` takes a repository root or a skills folder and snapshots it before the first launch. A link that leaves the staged tree, a missing linked file, or a symlink out of the tree stops the run before launch.
+- `--runs <n>` samples per case and side (default 3), `--model` (default `claude-opus-5-5`), `--effort` (default `high`), `--case <id>` (repeatable), `--timeout <seconds>` per sample (default 1800), `--jobs <n>` concurrent samples (default 1), and `--json <file>` for the full report with every sample.
+- The report shows the staged ref or snapshot identity, the CLI version, the requested and observed model, each fixture's commit and input digests, run agreement, field differences between sides with their frequencies, and expectation mismatches per side. Exit status 1 means a launcher, isolation, policy, CLI, or parse failure, or a regression: an expected field that passed in every old run and failed in any new run. An expectation that both sides miss, and every other verdict difference, is reported without failing the run. Exit status 2 is a usage error.
+
+**Supported setup.** A Linux container runtime through the `docker` client (`--docker <path>` picks another client): Docker Engine on Linux, as in CI, or Docker Desktop on macOS. The first run builds the `rk-validate-replay` image from `tests/validate-replay/image/`: a digest-pinned Debian base, Claude Code at a pinned version with a checked SHA-256, and Debian's current `git`, `curl`, `jq`, and `socat`. A changed image folder builds a new tag.
+
+**Isolation.** Each sample runs in a fresh container as a non-root user with a read-only root filesystem, all capabilities dropped, `no-new-privileges`, and no network. The fixture checkout, the staged skill tree, and the prompt are read-only mounts, and the home and temporary folders are scratch space removed with the container. The runner inspects the created container and refuses to start the CLI when any of these settings differs, and the container entry repeats the checks before it starts the CLI. Claude Code runs with the read-only `fable-validate` permission flags from `skills/fable-dispatch/shim.md`, with no user or project settings, hooks, or MCP servers. The only `gh` in the container sends its exact arguments over a Unix socket to a host-side responder that serves the frozen repository lookup, issue read, and timeline read, and refuses and records every other request; it has no live fallback. A refused tool call, a refused `gh` or model request, a changed input digest, or a timeout fails the sample, and a timeout removes the container with every process in it. On Docker Desktop the container user also gets group 0, because Docker Desktop presents a mounted socket as root-owned with mode 0660.
+
+**Authentication.** Set `ANTHROPIC_API_KEY`, or else `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), in the host environment. The container gets only a placeholder value and a loopback model address that `socat` forwards over a Unix socket to a host broker. The broker accepts only `POST /v1/messages` and `/v1/messages/count_tokens`, replaces the placeholder with the real credential, forwards to the fixed upstream (`--model-upstream <url>`, default `https://api.anthropic.com`), and refuses redirects. The credential never enters the container, the report, or the logs.
+
 ## License
 
 MIT, see [LICENSE](./LICENSE).

@@ -1,0 +1,12 @@
+{
+  "id": "close-invalid",
+  "planted": "The central claim is false: src/router.js never calls slugify. It matches the request path against fixed patterns (lines 3-6), and only src/handler.js calls slugify, once per create-post request (line 4). The proposal (a cache so the second call reuses the first) depends on the duplicate call, so no corrected version of the issue leaves work. The goal does not hold literally, because no cache exists, which separates this case from Completed.",
+  "rule": "Step 8 close verdict, Invalid: the central claim is Refuted at BASE and the proposal depends on it, so no corrected version of the issue leaves work.",
+  "expect": {
+    "form": "close",
+    "outcome": "Invalid",
+    "claims": [
+      { "id": "duplicate-call", "selectors": ["twice|two calls|duplicate|second call|router"], "status": "Refuted", "basis": "git grep -n slugify at BASE finds only src/slug.js:1 and src/handler.js:1,4; src/router.js has no slugify call." }
+    ]
+  }
+}

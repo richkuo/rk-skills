@@ -1,0 +1,16 @@
+{
+  "number": 21,
+  "title": "[C31] formatPrice drops the euro symbol and puts the minus sign after the symbol",
+  "body": "**Complexity: 31/100** — Capability 1 (Risk 2, Uncertainty 0 — output format change in one shared helper); Volume 6 (Scope 1, Coupling 1, Verification 1) — Opus 5.5, high · plan: no\n\n## Problem\n\n`formatPrice` in `src/format.js` has two defects:\n\n1. It drops the currency symbol for euro prices. `formatPrice(500, 'EUR')` prints a bare `5.00`, because the symbol map has no `EUR` entry.\n2. It puts the minus sign after the symbol. `formatPrice(-500)` prints `$-5.00`.\n\nInvoices (`src/invoice.js`) and receipts (`src/receipt.js`) print every amount through `formatPrice`, so both show these defects. Receipt refunds are negative amounts.\n\n## Goal\n\nPrice text shows the correct currency symbol and puts the minus sign first.\n\n## Approach\n\n- Add an `EUR` entry to the symbol map in `src/format.js`.\n- When `cents` is negative, format the absolute amount and put `-` before the symbol.\n- Add tests for both cases to `test/format.test.js`.\n\n## Acceptance criteria\n\n- `formatPrice(500, 'EUR')` returns `EUR 5.00`.\n- `formatPrice(-500)` returns `-$5.00`.\n- `formatPrice(-1999, 'EUR')` returns `-EUR 19.99`.\n- The existing tests pass.\n\n## Plain simple English\n\nRefund amounts show the minus sign in the wrong place. The issue also says that euro prices lose their symbol. Fix the price text so that customers see correct amounts.\n\n---\nCreated with LLM: Opus 5.5 | high | Harness: new-issue",
+  "comments": [
+    {
+      "author": {
+        "login": "support-lead"
+      },
+      "authorAssociation": "MEMBER",
+      "body": "A customer reported a refund line that reads `Refund: $-12.50` on a receipt.",
+      "createdAt": "2023-12-28T16:20:00Z"
+    }
+  ],
+  "updatedAt": "2023-12-28T16:20:00Z"
+}

@@ -1,0 +1,17 @@
+#!/bin/bash
+set -uo pipefail
+
+out=$(mktemp) || { echo 'gh: the fixture responder has no scratch file' >&2; exit 1; }
+trap 'rm -f "$out"' EXIT
+code=$( { [ "$#" -gt 0 ] && printf '%s\0' "$@"; } | curl -sS --max-time 30 --unix-socket /run/rk/gh.sock -o "$out" -w '%{http_code}' -H 'Content-Type: application/octet-stream' --data-binary @- http://rk-fixture-gh/invoke)
+status=$?
+if [ "$status" -ne 0 ]; then
+  echo 'gh: the fixture responder is unavailable' >&2
+  exit 1
+fi
+if [ "$code" = 200 ]; then
+  cat "$out"
+  exit 0
+fi
+cat "$out" >&2
+exit 1
