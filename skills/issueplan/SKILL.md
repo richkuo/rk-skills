@@ -58,7 +58,9 @@ In in-session mode, write the section 7 snapshot again after you save the plan f
 
 ## 3. Preserve and present the plan, then stop
 
-**Classify.** A plan is blocked when an acceptance criterion rests on an unresolved dependency or on a product decision that stays open (the user gave no answer, or no user is present), or when the plan depends on a missing mechanism or a false assumption you cannot correct. Never present a blocked plan as ready to build.
+**Classify.** A plan is blocked when the issue itself cannot be built yet: an acceptance criterion rests on an unresolved dependency, on a product decision that stays open (the user gave no answer, or no user is present), or on a mechanism that does not exist. Never present a blocked plan as ready to build.
+
+A plan is failed when the issue has no blocker, but the plan's own approach rests on a false assumption you cannot correct. This is a planner error. Post nothing, report what fails, and stop. Never post a failed plan as blocked, because a blocked plan stops later builds.
 
 **Post** (issue only, unless posting is limited). The plan file is the comment body, in this order:
 
@@ -73,4 +75,4 @@ Post with `gh issue comment <issue> --body-file <plan-file>` on the resolved rep
 
 With no issue, the plan file holds the plan alone.
 
-**Report.** Give the user the main decisions and a link to the full text (comment URL or plan file path). For a blocked plan, name the blocker. A revision is a new run of this skill, which reads the issue again. Then stop and keep the plan file. Never ask whether to build and never build; `work-on-issue` builds from a posted plan when the user asks for it.
+**Report.** Give the user the main decisions and a link to the full text (comment URL or plan file path). For a blocked plan, name the blocker. A revision, or a new plan after a failed one, is a new run of this skill, which reads the issue again. Then stop and keep the plan file. Never ask whether to build and never build; `work-on-issue` builds from a posted plan when the user asks for it.
