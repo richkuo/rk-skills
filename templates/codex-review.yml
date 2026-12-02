@@ -169,7 +169,7 @@ jobs:
               - ### Recommended Optional: **Invariant:**.
               - ### Requires Human Review: a short description that ends with what the human must decide, then **Recommended proposed solution:**.
               - Every finding ends with **Plain simple English:**, per the Response Style definition this route supplies. For ### Requires Human Review, prefer a concrete A/B question.
-            - **Unverified hypothesis.** A remedy that depends on runtime, kernel, OS, library, or venue behavior you did not execute ends with **Unverified hypothesis:**, naming the assumed behavior and the case that would disprove it.
+            - **Unverified hypothesis.** A remedy that depends on runtime, kernel, OS, library, or venue behavior you did not execute ends with **Unverified hypothesis:**, naming the assumed behavior and the case that would disprove it. On an item with no **Must survive:** field, add that field after **Invariant:** with the disproving case as its one case, so the fixer has a case to prove before it adopts the remedy.
             - **Verification limitation** is never a finding. It is one line, exactly **Verification limitation:** <source> unavailable — <access reason>., outside every H3 section, with no fields, and never remaining work for review loops.
 
       - name: Post the Codex review comment
