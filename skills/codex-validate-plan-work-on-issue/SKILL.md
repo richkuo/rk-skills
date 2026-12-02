@@ -77,7 +77,7 @@ Run `bash "$SP/stage.sh" plan <N>`, with the plan stage's settings in the same B
 
 1. Run `bash "$SP/check-plan.sh" <N> "$SP/plan-<N>"`. It requires an unchanged issue state, title, and body, unchanged earlier comments, and exactly one new comment from the invoking user with a plan heading, an `Issue read at:` line, a `---` line, and the footer `Created with LLM: <Name> | <tier> | Harness: Codex`. It also compares the Codex thread id of the plan run with that of the validate run: the same id is a `BLOCKER`, and a missing id is a `FLAG`. It prints `PLAN_STATUS ready|blocked` and `PLAN_URL`, or `NO_PLAN` when the invoking user posted no new comment.
 2. A `BLOCKER` ends the issue. Report it with the comment URL when one exists.
-3. A run that exited non-zero or hit a limit: run `check-plan.sh` first. One valid new plan comment is landed work and is never re-run. With `NO_PLAN` and no `BLOCKER`, rerun `stage.sh plan <N>` once. `NO_PLAN` after exit 0, or after a second failure, ends the issue.
+3. A run that exited non-zero or hit a limit: run `check-plan.sh` first. One valid new plan comment is landed work and is never re-run. With `NO_PLAN` and no `BLOCKER`, rerun `stage.sh plan <N>` once. `NO_PLAN` after exit 0, or after a second failure, ends the issue. Report what the run's final message names: a failed plan and what fails, or a closed issue.
 4. `PLAN_STATUS blocked` ends the issue. Report the blocker the plan names. No builder adopts a blocked plan.
 5. Apply the same substitution record as step 3.7, and note the snapshot diff per step 7.
 

@@ -55,7 +55,7 @@ Issues carry a **complexity score** (`C0` to `C100`) in the title and a `plan: y
 
 | Skill | What it does |
 |-------|--------------|
-| `fableplan` | A Fable 5.2 subagent writes an implementation plan, the main agent checks it and posts it to the issue, and the skill stops. It never builds. |
+| `fableplan` | A Fable 5.2 subagent writes an implementation plan, the main agent checks it and posts it to the issue, and the skill stops. It follows the `issueplan` procedure with a Fable 5.2 planner. It never builds. |
 | `fable-new-issue` | `new-issue` drafted by a read-only Fable 5.2 subagent; your session spot-checks and files it. |
 | `fable-new-issue-loop` | Runs `fable-new-issue`, then drives the issue to a reviewed PR. |
 | `fable-validate` | `validate-issue` run on a Fable 5.2 subagent; your session presents the verdict and acts on it. |
