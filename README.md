@@ -41,7 +41,7 @@ Issues carry a **complexity score** (`C0` to `C100`) in the title and a `plan: y
 |-------|--------------|
 | `fix-pr-review` | Reads every unaddressed review comment, inline thread, and failing check from trusted authors (the review bots, `OWNER`, `MEMBER`, `COLLABORATOR`, and the invoking user on a local run; feedback from anyone else is listed as not acted on), re-checks each against the code, fixes what holds up, resolves merge conflicts, replies point by point, and requests a fresh review from `@claude` (or `@codex` with a `codex` argument). |
 | `fix-pr-review-loop` | Repeats `fix-pr-review` after every review until approval. After 5 rounds it accepts the first LGTM even with non-blocking notes. Escalates when 4 or more cycles keep raising blocking findings in code the loop itself added. |
-| `pr-review` | Reference skill: the required review comment format (verdict line, findings, materiality filter, completeness passes that gate `LGTM`). Loaded before a review is written. |
+| `pr-review` | Reference skill: the required review comment format (verdict line, findings, materiality filter, review rules that gate `LGTM`). Loaded before a review is written. |
 
 ### Docs and release skills
 

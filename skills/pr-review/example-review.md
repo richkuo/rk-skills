@@ -1,6 +1,6 @@
 # Worked example
 
-Read after the `### Format` section of [SKILL.md](SKILL.md), which owns every rule; where this file and the rules disagree, the rules win. Text outside the two fenced blocks is commentary and never part of a posted review.
+Read after the `### Comment format` section of [SKILL.md](SKILL.md), which owns every rule; where this file and the rules disagree, the rules win. Text outside the two fenced blocks is commentary and never part of a posted review.
 
 ## The diff under review (invented)
 
@@ -42,7 +42,6 @@ Needs Updates
 1. **Step 2 gives no rule for a title with no listed Conventional Commit type, so a common input has undefined behavior.**
 `skills/release-notes/SKILL.md:16` names `feat`, `fix`, and `chore`. A title such as `Bump the lockfile` matches none, and the file never says whether it gets an `Other` group, is dropped, or stops the run. Two runs over the same PRs can produce different notes.
 **Invariant:** Every input class an instruction accepts has exactly one defined output.
-**Must survive:** a title with no type prefix; a valid type outside the three listed, such as `docs`; a title with a scope and no type.
 **Plain simple English:** Step 2 sorts pull request titles into three groups. It does not say what to do with a title that fits none of them. Name the group that takes all other titles.
 
 ### Create Follow-up Issue
