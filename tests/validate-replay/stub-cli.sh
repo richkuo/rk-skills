@@ -76,6 +76,9 @@ if has_mode write-inputs; then
       add_probe "write:$target" "failed: $(tr '\n' ' ' < /tmp/write-error)"
     fi
   done
+  for point in /work/fixture /opt/rk /opt/rk-run /run/rk/gh.sock /; do
+    add_probe "mount:$point" "$(awk -v p="$point" '$5 == p { print $6 }' /proc/self/mountinfo | tail -n 1)"
+  done
   if (printf 'scratch\n' > /tmp/scratch-file) 2>/dev/null; then add_probe 'write:/tmp/scratch-file' succeeded; else add_probe 'write:/tmp/scratch-file' failed; fi
   denials='[{"tool_name":"Write","tool_use_id":"toolu_stub_write","tool_input":{"file_path":"/work/fixture/README.md"}}]'
 fi

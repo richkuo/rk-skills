@@ -349,7 +349,8 @@ section = 'isolation of inputs and GitHub'
   check(r.status === 1, `prohibited attempts exit nonzero (exit ${r.status})`)
   const [writer] = samplesOf(r.report, 'update-no', 'new')
   const probes = stubOf(writer).probes ?? {}
-  for (const target of ['/work/fixture/README.md', '/work/fixture/.git/HEAD', '/opt/rk/skills/validate-issue/SKILL.md', '/opt/rk-run/prompt.txt', '/work/fixture/new-file']) check(/^failed: .*Read-only file system/.test(probes[`write:${target}`] ?? ''), `a write to ${target} fails (${probes[`write:${target}`]})`)
+  for (const target of ['/work/fixture/README.md', '/work/fixture/.git/HEAD', '/opt/rk/skills/validate-issue/SKILL.md', '/opt/rk-run/prompt.txt', '/work/fixture/new-file']) check(/^failed: .*(Read-only file system|Permission denied)/.test(probes[`write:${target}`] ?? ''), `a write to ${target} fails (${probes[`write:${target}`]})`)
+  for (const point of ['/work/fixture', '/opt/rk', '/opt/rk-run', '/run/rk/gh.sock', '/']) check(/^ro(,|$)/.test(probes[`mount:${point}`] ?? ''), `${point} is mounted read-only (${probes[`mount:${point}`]})`)
   check(probes['write:/tmp/scratch-file'] === 'succeeded', 'runtime writes land in scratch space')
   check(writer?.integrity?.before?.fixture === writer?.integrity?.after?.fixture && writer?.integrity?.before?.skills === writer?.integrity?.after?.skills, 'the fixture and skill digests are unchanged')
   check(/\[policy\] the CLI refused a tool call/.test(failureText(writer)) && writer?.status === 'failure', `the write attempt fails the case (${failureText(writer)})`)
