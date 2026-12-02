@@ -30,7 +30,7 @@ When the plan arrives: save it verbatim to a scratchpad file at once (the plan f
 
 ### 3. Check the plan against the code
 
-Run the check of `issueplan` step 2 and the classification of `issueplan` step 3. Note each fix you make and update the scratchpad file. A plan you cannot correct is blocked: never re-dispatch on your own, and never write a replacement plan yourself.
+Run the check of `issueplan` step 2 and the classification of `issueplan` step 3. Note each fix you make and update the scratchpad file. When you cannot correct the plan, the `issueplan` step 3 classification decides between a blocked plan and a failed one. Never re-dispatch on your own, and never write a replacement plan yourself.
 
 ### 4. Post the plan to the GitHub issue (only if one was resolved in step 1)
 
@@ -54,5 +54,6 @@ Wrapper skills (the validate chains, `fableplan-loop`, `fableplan-work-on-issue`
 - Use the caller's harness suffix in place of `fableplan` in step 4's footer.
 - Ask the user nothing in step 3. No user is present, so an open product decision is a blocker.
 - A blocked plan ends the caller's run after step 4 posts it. The caller reports the blocker and the comment URL, and no builder adopts the plan.
+- A failed plan ends the caller's run with nothing posted. The caller reports what fails.
 - On a dispatch that fails after the `fable-dispatch` section 7 retry, stop, post nothing, and report to the caller. Never plan the task yourself in fableplan's place, except under `fable-dispatch` ladder step 3(c): when no subagent facility exists and `command -v claude` fails, plan inline as a reported downgrade, with the step 4 heading and footer naming the model that planned.
 - When the step 2 snapshot diff shows that the planning subagent wrote, stop before step 4 and report the changed paths to the caller. Do not ask about a revert, revert, or post the plan; the caller relays the state and the user decides.

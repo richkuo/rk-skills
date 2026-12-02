@@ -38,7 +38,7 @@ After the capped report, add one line per `fable-validate` step 2 flag, quoted a
 
 ## Red Flags — STOP
 
-fable-validate-loop's Red Flags rows for the scope gate, the step 2 human-decision rows (a) to (c), waiting on prompts, the bare issue number, the update-before-plan order, and a blocked plan apply. This skill has no handoff, so under the blocked-plan row it reports the blocker and the comment URL, and stops. In addition:
+fable-validate-loop's Red Flags rows for the scope gate, the step 2 human-decision rows (a) to (c), waiting on prompts, the bare issue number, the update-before-plan order, and a blocked plan apply. This skill has no handoff, so under the blocked-plan row it reports the blocker and the comment URL, or what fails in a failed plan, and stops. In addition:
 
 | Situation | Action |
 |---|---|
