@@ -35,7 +35,7 @@ If the issue is closed, or a merged/open PR already addresses it, **do not plan 
 
 Invoke the `fableplan` skill for the recorded `owner/repo#N` (Skill tool, `skill: fableplan`) and follow **fableplan's "Planning-phase-only invocation" section**. Instruct fableplan to use the harness suffix `fableplan-loop` in the posted comment's attribution footer.
 
-Keep the plan's scratchpad file for step 2. On a structurally wrong plan, a fableplan dispatch failure after its internal retry, or a snapshot diff that shows the planning subagent wrote, **stop and report** per that section; don't hand a broken plan to work-on-issue-loop, and don't implement unplanned.
+Keep the plan's scratchpad file for step 2. On a blocked plan, a fableplan dispatch failure after its internal retry, or a snapshot diff that shows the planning subagent wrote, **stop and report** per that section; don't hand a blocked plan to work-on-issue-loop, and don't implement unplanned.
 
 ### 2. Hand off to work-on-issue-loop
 
@@ -55,7 +55,7 @@ Relay work-on-issue-loop's final summary (PR URL, number of review cycles, final
 |---|---|
 | Tempted to skip planning and jump straight to implementation | Never reorder; plan first, then build |
 | Tempted to run validate-issue first | Do not run it; the validated chain is validate-fableplan-loop |
-| fableplan's sanity-check finds the plan structurally wrong, its dispatch fails after the retry, or its snapshot diff shows a write | Stop and report per fableplan's planning-phase-only section; don't hand a broken plan to work-on-issue-loop, and don't re-plan yourself |
+| fableplan posts a blocked plan, its dispatch fails after the retry, or its snapshot diff shows a write | Stop and report per fableplan's planning-phase-only section; don't hand a blocked plan to work-on-issue-loop, and don't re-plan yourself |
 | Handing off a bare issue number | Pass the recorded `owner/repo#N` to every invoked skill |
 | Tempted to stop at the open PR without triggering review | Do not stop there; work-on-issue-loop owns the trigger and the review cycles |
 | No issue given and none validated or planned this session | Stop and ask; never pick one from a list |
