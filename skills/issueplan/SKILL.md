@@ -18,7 +18,7 @@ A task description or an issue (URL, `#<N>`, bare number, `owner/repo#N`), plus 
 Do these in order.
 
 1. **Planning root.** For an issue, use a local clone of the issue's repository, else stop issue-based planning and report it missing. The planning root is the root of that checkout, or of the current one when there is no issue. Run every command from it, and read the repository's instructions before you trace anything.
-2. **Trace base** (issue only). The builder starts from `origin/<branch>`, so the plan describes that ref. `<branch>` is the target branch, else the default branch (`gh repo view <owner/repo> --json defaultBranchRef --jq .defaultBranchRef.name`). Run `git fetch origin <branch>` and record `git rev-parse origin/<branch>` as the traced commit. After a failed fetch, use the ref as it stands; step 3 marks it. Where the checkout differs from that commit or has local changes, trace with `git show origin/<branch>:<path>` and `git grep <pattern> origin/<branch>`. With no issue, trace the checkout as it stands.
+2. **Trace base** (issue only). The builder starts from `origin/<branch>`, so the plan describes that ref. `<branch>` is the target branch, else the default branch (`gh repo view <owner/repo> --json defaultBranchRef --jq .defaultBranchRef.name`). `git ls-remote --heads origin "refs/heads/<branch>"` must return exactly that ref: when it returns no ref, stop and report the missing branch, and never substitute another. Then run `git fetch origin <branch>` and record `git rev-parse origin/<branch>` as the traced commit. When the `ls-remote` or the fetch fails on an error, use the ref as it stands, and step 3 marks it; when the ref does not resolve, stop and report. Where the checkout differs from that commit or has local changes, trace with `git show origin/<branch>:<path>` and `git grep <pattern> origin/<branch>`, and read the repository's instructions at that ref the same way, noting an instruction file that is missing there. With no issue, trace the checkout as it stands.
 3. **Snapshot** (in-session mode only). Write the `fable-dispatch` section 7 snapshot to a scratch file outside the working tree, under that section's rules.
 4. **Issue.** Run `gh issue view <issue> --json number,title,body,state,url,updatedAt,comments`, adding `--repo owner/repo` when needed and keeping it for later GitHub commands. Record `updatedAt` as the issue read time. A failed fetch stops issue-based planning; never substitute a paraphrase or another issue. A closed issue also stops it: tell the user, and plan it only on their explicit request.
 
@@ -60,16 +60,16 @@ In in-session mode, write the section 7 snapshot again after you save the plan f
 
 A plan is failed when the issue has no blocker, but the plan's own approach rests on a false assumption you cannot correct (a planner error). Post nothing, report what fails, and stop. Never post a failed plan as blocked, because a blocked plan stops later builds.
 
-**Post** (issue only, unless posting is limited). The plan file is the comment body, in this order:
+**Post** (issue only). The plan file is the comment body, in this order, also when a posting limit keeps it unposted:
 
 1. The heading: `## Implementation plan (current session)` for a ready plan, `## Blocked plan (current session)` for a blocked one.
 2. For a blocked plan: the blocker, then a statement that the plan is not ready to build and no builder may adopt it.
 3. The plan.
-4. `Traced at: origin/<branch> <traced commit>`, with `(fetch failed)` added after a failed step 1 fetch.
+4. `Traced at: origin/<branch> <traced commit>`, with `(fetch failed)` added when step 1 used the ref as it stood.
 5. `Issue read at: <issue read time>`, for the `work-on-issue` step 0 untrusted-edit check.
 6. The footer: the repository's, else a final `---` line then `Created with LLM: <current session model> | <current session effort> | Harness: issueplan`, with observed model and effort values or the repository's explicit fallback; report unknown values, never invent them.
 
-Post with `gh issue comment <issue> --body-file <plan-file>` on the resolved repository. After an uncertain result, check the comments first: if this skill's comment exists, use its URL and do not retry; else retry. If posting fails, keep the plan file and report the failure.
+Unless posting is limited, post with `gh issue comment <issue> --body-file <plan-file>` on the resolved repository. After an uncertain result, check the comments first: if this skill's comment exists, use its URL and do not retry; else retry. If posting fails, keep the plan file and report the failure.
 
 With no issue, the plan file holds the plan alone.
 
