@@ -7,7 +7,7 @@ description: Turns a finished Product Requirements Document (PRD) into GitHub mi
 
 Produce a complete, dependency-ordered backlog an agent can implement from each issue plus its cited PRD. The deliverable ends at verified GitHub issues; building and dispatch need their own instruction.
 
-Follow the target repo's CLAUDE.md/AGENTS.md Response Style and attribution rules. Read [github-issue-format](../github-issue-format/SKILL.md) before composing bodies. Read [validate-issue step 6](../validate-issue/SKILL.md#6-score-complexity) and its [complexity-scoring reference](../validate-issue/complexity-scoring.md) for scoring and routing; they own the formula and band tables. Do not start the validation workflow.
+Follow the target repo's CLAUDE.md/AGENTS.md Response Style and attribution rules. Read [github-issue-format](../github-issue-format/SKILL.md) before composing bodies. Read [validate-issue step 6](../validate-issue/SKILL.md#6-score-complexity), its [complexity-scoring reference](../validate-issue/complexity-scoring.md), and its [routing reference](../validate-issue/routing.md) for scoring and routing; they own the formula and band tables. Do not start the validation workflow.
 
 ## 1. Establish the source and existing work
 
@@ -45,7 +45,7 @@ Append exactly one Execution block before the footer; local keys appear only in 
 - **plan first:** the band's `Yes` or `No`
 - **PR review:** standard `@claude` review trigger
 
-First-review routing belongs to the pipeline and the `validate-issue` step 6 table; copy no review rules here. Omit **Validate model:**, **Validate effort:**, **Plan model:**, and **Plan effort:** unless requested; a user-directed plan override writes **Plan model:** `Fable 5.2` or `Opus 5.5` (the default is Opus 5.5 below `[C90]` and Fable 5.2 at `[C90]` or higher); a user-directed validate override writes **Validate model:** `Fable 5.2`, `Opus 5.5`, or `<Name> (Codex CLI[, <model-id>])` and the tier to **Validate effort:**. Never stamp Fable 5.2 as the Build model without a specific user instruction. Never stamp an external CLI harness as the Build model without one either; CLI overrides use `<Name> (Codex CLI[, <model-id>])` or `<Name> (Cursor CLI[, <model-id>])`. For user-directed overrides, apply the validation and clamp rules in [execution-plan-review](../execution-plan-review/SKILL.md) without running its workflow.
+First-review routing belongs to the pipeline and the `validate-issue` `routing.md` first-review table; copy no review rules here. Omit **Validate model:**, **Validate effort:**, **Plan model:**, and **Plan effort:** unless requested; a user-directed plan override writes **Plan model:** `Fable 5.2` or `Opus 5.5` (the default is Opus 5.5 below `[C90]` and Fable 5.2 at `[C90]` or higher); a user-directed validate override writes **Validate model:** `Fable 5.2`, `Opus 5.5`, or `<Name> (Codex CLI[, <model-id>])` and the tier to **Validate effort:**. Never stamp Fable 5.2 as the Build model without a specific user instruction. Never stamp an external CLI harness as the Build model without one either; CLI overrides use `<Name> (Codex CLI[, <model-id>])` or `<Name> (Cursor CLI[, <model-id>])`. For user-directed overrides, apply the validation and clamp rules in [execution-plan-review](../execution-plan-review/SKILL.md) without running its workflow.
 
 ## 4. Review the filing plan
 

@@ -68,27 +68,7 @@ Read [complexity-scoring.md](complexity-scoring.md) completely and grade per its
 2. Volume is `(Scope + Coupling + Verification) × 2`.
 3. Score is `25 × Capability + Volume`.
 
-| Band | Score | Validate | plan | Build |
-|---|---|---|---|---|
-| 0 | 0–24 | Opus 5.5 · medium | No | Sonnet 5.5 · high |
-| 1 | 25–49 | Opus 5.5 · high | No | Opus 5.5 · high |
-| 2 | 50–74 | Opus 5.5 · high | No | Opus 5.5 · high |
-| 3 | 75–99 | Opus 5.5 · high | **Yes** | Opus 5.5 · high |
-
-Overrides:
-
-- Build column: the Claude default; an Execution block stamped `<Name> (Codex CLI)` or `<Name> (Cursor CLI)` overrides it through the `cli-dispatch` shim. A Claude build, Fable 5.2 included, runs only at `high`: any other stamped tier (`low`, `medium`, `xhigh`, or `max`) runs at `high`. Three chains set their own unstamped tier on Claude Code, with one shared rule: `fable-validate-fableplan-loop` step 5, `codex-validate-plan-work-on-issue`, and `codex-validate-fableplan-work-on-issue` build on Opus 5.5 at `high` at score 50 or higher (or with no score) and at `medium` below 50. Their plan gates are their own: the Codex plan runs at `high` from 75 and below 75 only under the `fable-validate-loop` step 4 safety carve-out; the Fable plan of `codex-validate-fableplan-work-on-issue` runs at the Fable plan tier set out in the Plan column text below, from score 75 and below 75 only under the `fable-validate-loop` step 4 safety carve-out. Other harnesses use the `fable-validate-loop` session build. A Codex CLI or Cursor CLI build keeps its stamped tier.
-- Validate column: the band default; an `## Execution` block's `Validate model:` (`Fable 5.2` or any Fable version, `Opus 5.5`, or `<Name> (Codex CLI[, <model-id>])`, run through the `cli-dispatch` section 9 validate shim, a read-only file sandbox with network only to the GitHub API, in which the Codex agent runs this skill itself) and `Validate effort:` override it. The plan column turns on the plan stage. Below score 90 it runs on Opus 5.5 at `high`. At score 90 or higher, or with a missing score, it runs on Fable 5.2 at `high`. The plan score is the title score, and a validator rescore above it raises it (not under `keepStamps`). `Plan model:` (`Fable 5.2` or `Opus 5.5`) overrides the model. `Plan effort:` overrides the tier on an Opus plan, but an Opus plan runs `low` and `xhigh` at `high`: a plan stage never runs at `xhigh`. A Fable plan, on Fable 5.2 or any later Fable version, runs at `high` at score 90 or higher or with a missing score, and at `medium` below 90; a stamped `Plan effort:` on it is ignored. Fable 5.2 runs a validate or review stage, or a plan stage below score 90, only on an explicit stamp or request.
-- Effort clamp, per the effective model and CLAUDE.md's effort tiers: `low` is the only Fable-only tier, so an Opus validate at `low`, stamped or band default, runs at `high`; at `medium`, `high`, or `xhigh` it runs as stamped or as the band default (band 0 keeps `Opus 5.5 · medium`). A Fable validate runs every tier as stamped; a Codex CLI validate runs `low` to `max` as stamped.
-
-**First review** (each row starts on a band edge):
-
-| Score | First review | Claude | Codex |
-|---|---|---|---|
-| 0–24 | Sonnet 5.5 · high | `@claude sonnet review` | `@codex luna review` |
-| 25–99, or no score | Opus 5.5 · high | `@claude review` | `@codex review` |
-
-Bare `@claude review` is the standard review: Opus 5.5 at high, same as `@claude opus review effort:high`. A Fable first review runs only on a stamped `PR review:` line. Blocking re-reviews key to the reviewer that actually ran cycle 1: a heavier one steps down to `@claude review` on the first blocking re-review and stays there (`skills/fix-pr-review/rereview-routing.md`).
+Bands start at scores 0, 25, 50, and 75, one per Capability grade. [routing.md](routing.md) owns the band table, its overrides, and the first-review table; read it completely when a rescore edit is due.
 
 ### 7. Scope disposition
 
@@ -129,9 +109,9 @@ Axes:
 <next-step line>
 ```
 
-Yes for a material Refuted or Conditional claim, architecture or consistency gap, material concern, missing scope, required restructure, or rescore: no `[C<score>]` title prefix in a repo that follows that convention, a prefix that differs from the recomputed score either way, or rationale-line grades that differ from the traced ones. Rescore edits restamp the title prefix and rationale line (grades, score, model and effort, plan signal) to the recomputed values, adding both when missing, and the `## Execution` block, per [issue-editing.md](issue-editing.md) Edit the title. Restamp down only on evidence: each lowered grade the rationale line states has its `Differs:` line, and the `Axes:` evidence names what the issue over-scored. `Complexity:` is always the recomputed score. `plan:` is a routing signal: `yes` when the title score or the recomputed score is 75 or higher, keeping the title floor for this run's plan decision. A downward restamp takes effect when the edit lands, so a loop that applies it before the build routes later stages, such as the first review, on the lower score. No only when accurate, feasible, consistent, and complete, with no rescore edit due.
+Yes for a material Refuted or Conditional claim, architecture or consistency gap, material concern, missing scope, required restructure, or rescore. A rescore is due when a repo that follows the `[C<score>]` convention has no title prefix, when the prefix differs from the recomputed score either way, or when the rationale-line grades differ from the traced ones. [issue-editing.md](issue-editing.md) Edit the title owns the restamp. Restamp down only on evidence: each lowered grade the rationale line states has its `Differs:` line, and the `Axes:` evidence names what the issue over-scored. `Complexity:` is always the recomputed score. `plan:` is a routing signal: `yes` when the title score or the recomputed score is 75 or higher, keeping the title floor for this run's plan decision. No only when accurate, feasible, consistent, and complete, with no rescore edit due.
 
-**Validation blocked.** When the issue cannot be read, no `BASE` resolves, or the central claim (the behavior the issue exists to change) stays Unverified after step 3, output `**#<N>: Validation blocked** — <missing input>` with the evidence so far and no completed-verdict line, score, or next-step line. A loop treats it as STOP; a caller with a fixed verdict vocabulary maps it to its failing value (INVALID, the missing input as reason, complexity 0), never a passing one.
+**Validation blocked.** When the issue cannot be read, no `BASE` resolves, or the central claim (the behavior the issue exists to change) stays Unverified after step 3, output `**#<N>: Validation blocked** — <missing input>` with the evidence so far and no completed-verdict line, score, or next-step line.
 
 **Close recommended.** When the traced evidence shows that no work is left, output the close verdict in place of the completed-verdict line, score, and next-step line above. Two reasons qualify:
 
@@ -153,7 +133,7 @@ Evidence:
 → Recommend "close issue" to close it with the evidence above; or "work on issue" to build as-is.
 ```
 
-A loop treats it as STOP and never closes the issue. A caller with a fixed verdict vocabulary maps it to its failing value (INVALID, `Close recommended (<Completed | Invalid>): <reason>` as the reason, complexity 0).
+**Callers.** A loop treats `Validation blocked` and a close verdict as STOP and never closes the issue. A caller with a fixed verdict vocabulary maps each to its failing value, never a passing one: INVALID with complexity 0. The reason is the missing input for `Validation blocked`, and `Close recommended (<Completed | Invalid>): <reason>` for a close verdict.
 
 **Next-step line.** Post the first matching string verbatim. With plan no, drop that option and its connective; in case 3 the `or` moves before `"update issue"`:
 
