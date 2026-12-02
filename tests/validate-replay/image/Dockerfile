@@ -25,13 +25,13 @@ RUN groupadd --gid 10001 replay \
 
 COPY --chmod=755 entry.sh /usr/local/bin/rk-replay-entry
 COPY --chmod=755 gh /usr/local/bin/gh
-COPY --chmod=644 gitconfig /etc/rk-replay/gitconfig
+COPY --chmod=644 gitconfig /etc/rk-replay-gitconfig
 
 ENV PATH=/usr/local/bin:/usr/bin:/bin \
     HOME=/home/replay \
     TMPDIR=/tmp \
     GIT_CONFIG_NOSYSTEM=1 \
-    GIT_CONFIG_GLOBAL=/etc/rk-replay/gitconfig \
+    GIT_CONFIG_GLOBAL=/etc/rk-replay-gitconfig \
     GIT_OPTIONAL_LOCKS=0 \
     GIT_TERMINAL_PROMPT=0 \
     DISABLE_AUTOUPDATER=1 \

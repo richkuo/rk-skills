@@ -51,6 +51,9 @@ case "$(grep -E '^CapEff:' /proc/self/status | awk '{print $2}')" in
   *) refuse 'the CLI process holds capabilities' ;;
 esac
 
+[ "$(git config --global --get safe.directory 2>/dev/null)" = /work/fixture ] || refuse 'the git configuration does not trust /work/fixture'
+git -C /work/fixture rev-parse --verify --quiet HEAD > /dev/null 2>&1 || refuse 'git cannot read the fixture checkout'
+
 if [ -e /run/rk/model.sock ]; then
   [ -S /run/rk/model.sock ] || refuse 'the model route is no socket'
   socat TCP-LISTEN:8787,bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:/run/rk/model.sock 2>/dev/null &
