@@ -9,7 +9,7 @@ description: >-
 ## Title
 
 - `[C<score>] <title>`: a plain-simple-English sentence in ASD-STE100, precise about component and behavior, e.g. `[C95] Orders can be filled twice when two fills arrive at the same moment`.
-- The **complexity score (0–100)** is a model and effort routing signal. `validate-issue` step 6 owns the formula, axes, and routing table; never restate or approximate them here.
+- The **complexity score (0–100)** is a model and effort routing signal. `validate-issue` owns the formula (step 6), the axes, and the routing tables (`routing.md`); never restate or approximate them here.
 
 ## Milestone
 
