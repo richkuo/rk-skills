@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -165,14 +168,15 @@ function headFor(prefix, issue) {
   return { ref: `${prefix}issue-${issue}-stub`, sha: 'a'.repeat(40) }
 }
 
-async function runPipeline({ args, prepIssues, validation, plan, implement, review }) {
+async function runPipeline({ args, prepIssues, validation, plan, implement, review, evidence }) {
   const calls = []
   const logs = []
   const agent = async (prompt, options) => {
     calls.push({ prompt, options })
     if (options.phase === 'Prep') return { issues: prepIssues }
     if (options.phase === 'Validate') return typeof validation === 'function' ? validation(prompt, options) : validation
-    if (options.phase === 'Plan') return plan
+    if (options.phase === 'Plan' && options.label.startsWith('plan-evidence:')) return evidence ? evidence(prompt, options) : null
+    if (options.phase === 'Plan') return typeof plan === 'function' ? plan(prompt, options) : plan
     if (options.phase === 'Implement') return typeof implement === 'function' ? implement(prompt, options) : implement
     if (options.phase === 'Review Loop') return review(prompt, options, calls)
     throw new Error(`unexpected agent phase ${options.phase}`)
@@ -239,7 +243,7 @@ for (const route of BUILD_ROUTES) {
         args: { tracks: [[issue]], reviewMode, maxReviewCycles: 2 },
         prepIssues: [prepIssue(issue, route.ex)],
         validation: validationResult(),
-        plan: { plan: '1. step', constraints, blocked: false },
+        plan: { plan: '1. step', constraints, blocked: false, failed: false },
         implement: implementResult(route.prefix, issue),
         review: reviewMode === 'github' ? githubReview(route.prefix, issue) : subagentReview(route.prefix, issue),
       })
@@ -282,7 +286,7 @@ check(rankRules.size === 1, `the rank rule differs across recipients (${rankRule
     args: { tracks: [[issue]], reviewLoop: false },
     prepIssues: [prepIssue(issue)],
     validation: validationResult(),
-    plan: { plan: '1. step', constraints: PLAN_CONSTRAINTS, blocked: false },
+    plan: { plan: '1. step', constraints: PLAN_CONSTRAINTS, blocked: false, failed: false },
     implement: implementResult('cc/', issue, { pr_number: 0, head_ref: '', head_sha: '', blocker: 'stopped', flags: ['P2 rejected: it does not follow from the adopted plan'] }),
     review: () => { throw new Error('no review expected') },
   })
@@ -296,7 +300,7 @@ check(rankRules.size === 1, `the rank rule differs across recipients (${rankRule
     args: { tracks: [[issue]], reviewMode: 'subagent', maxReviewCycles: 2 },
     prepIssues: [prepIssue(issue)],
     validation: validationResult(),
-    plan: { plan: '1. step', constraints: PLAN_CONSTRAINTS, blocked: false },
+    plan: { plan: '1. step', constraints: PLAN_CONSTRAINTS, blocked: false, failed: false },
     implement: implementResult('cc/', issue),
     review: subagentReview('cc/', issue, { blocker: 'safety finding conflicts with P1', summary: 'P3 rejected: outside the task' }),
   })
@@ -377,6 +381,286 @@ for (const route of VALIDATE_ROUTES) {
     check(!result.results.some((entry) => /closure|close #/i.test(String(entry.blocker || ''))), `${label}: closure advisory produced`)
   }
 }
+
+const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'rk-milestone-pipeline-')))
+const fakeBin = join(scratch, 'bin')
+mkdirSync(fakeBin)
+writeFileSync(join(fakeBin, 'gh'), `#!${process.execPath}
+const fs = require('fs')
+const state = JSON.parse(fs.readFileSync(process.env.FAKE_GH_STATE, 'utf8'))
+const args = process.argv.slice(2)
+function out(value) {
+  process.stdout.write(JSON.stringify(value))
+  process.exit(0)
+}
+function fail(message) {
+  process.stderr.write(message + '\\n')
+  process.exit(1)
+}
+if (args[0] === 'repo' && args[1] === 'view') out({ nameWithOwner: state.repo, url: state.url })
+if (args[0] !== 'api') fail('unexpected gh call ' + JSON.stringify(args))
+let host = null
+let path = null
+const flags = []
+for (let index = 1; index < args.length; index += 1) {
+  if (args[index] === '--hostname') host = args[++index]
+  else if (args[index].startsWith('--')) flags.push(args[index])
+  else path = args[index]
+}
+if (host !== state.host) fail('HTTP 401: wrong host ' + host)
+if (path === 'user') out(state.user)
+const issuePath = 'repos/' + state.repo + '/issues/' + state.issue
+if (path === issuePath) out({ number: state.issue, comments: state.comments.length + (state.countSkew || 0) })
+if (path === issuePath + '/comments?per_page=100' && flags.includes('--paginate') && flags.includes('--slurp')) {
+  const pages = []
+  for (let index = 0; index < state.comments.length; index += 100) pages.push(state.comments.slice(index, index + 100))
+  out(pages.length ? pages : [[]])
+}
+fail('unexpected gh call ' + JSON.stringify(args))
+`)
+chmodSync(join(fakeBin, 'gh'), 0o755)
+
+const POSTING_ACCOUNT = { id: 1001, login: 'pipeline-account' }
+const OTHER_ACCOUNT = { id: 2002, login: 'other-person' }
+const SCRIPT_START = '----- BEGIN EVIDENCE SCRIPT -----\n'
+const SCRIPT_END = '\n----- END EVIDENCE SCRIPT -----'
+const FAILED_REASON = 'INERT-FAILED-REASON-6d2e the approach assumed a cache layer that the code does not have'
+
+function comment(id, account) {
+  return { id, user: account ? { id: account.id, login: account.login } : null, body: `comment ${id}`, updated_at: '2026-11-01T00:00:00Z' }
+}
+
+function baselineComments(count) {
+  return Array.from({ length: count }, (_value, index) => comment(9000 + index, index % 3 === 0 ? POSTING_ACCOUNT : OTHER_ACCOUNT))
+}
+
+function ghStateFor(issue, count) {
+  return { host: 'github.com', repo: 'fixture-owner/fixture-repo', url: 'https://github.com/fixture-owner/fixture-repo', issue, user: { ...POSTING_ACCOUNT }, comments: baselineComments(count) }
+}
+
+let scenarioIndex = 0
+async function runPlanScenario({ plan, mutate = () => {}, evidenceMode = {}, count = 150, tracks, prepIssues, firstIssue }) {
+  scenarioIndex += 1
+  const stateFile = join(scratch, `state-${scenarioIndex}.json`)
+  const state = ghStateFor(firstIssue, count)
+  writeFileSync(stateFile, JSON.stringify(state))
+  const runs = []
+  const evidence = (prompt, options) => {
+    const when = options.label.endsWith(' before') ? 'before' : 'after'
+    const mode = evidenceMode[when]
+    if (mode === 'null') return null
+    if (mode === 'throw') throw new Error('evidence agent crashed')
+    const start = prompt.indexOf(SCRIPT_START)
+    const end = prompt.indexOf(SCRIPT_END)
+    let script = prompt.slice(start + SCRIPT_START.length, end)
+    if (mode === 'tamper-script') script = script.replace('const errors = []', 'const errors = [] ')
+    const dir = join(scratch, `evidence-${scenarioIndex}-${when}`)
+    mkdirSync(dir)
+    const file = join(dir, 'comment-evidence.cjs')
+    writeFileSync(file, script)
+    const issue = Number(/#(\d+)/.exec(options.label)[1])
+    const stdout = execFileSync(process.execPath, [file, String(issue)], { cwd: scratch, encoding: 'utf8', env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_GH_STATE: stateFile } })
+    runs.push({ when, output: JSON.parse(stdout) })
+    if (mode === 'tamper-relay') {
+      const output = JSON.parse(stdout)
+      output.payload.comments.pop()
+      output.payload.comment_count -= 1
+      return { status: 'ran', evidence_json: JSON.stringify(output) }
+    }
+    return { status: 'ran', evidence_json: stdout }
+  }
+  const planStub = (prompt, options) => {
+    const current = JSON.parse(readFileSync(stateFile, 'utf8'))
+    mutate(current)
+    writeFileSync(stateFile, JSON.stringify(current))
+    return typeof plan === 'function' ? plan(prompt, options) : plan
+  }
+  const run = await runPipeline({
+    args: { tracks, reviewLoop: false },
+    prepIssues,
+    validation: validationResult(),
+    plan: planStub,
+    implement: (_prompt, options) => {
+      const issue = Number(/#(\d+)/.exec(options.label)[1])
+      return implementResult('cc/', issue)
+    },
+    review: () => { throw new Error('no review expected') },
+    evidence,
+  })
+  return { ...run, runs }
+}
+
+function planLabels(calls, issue) {
+  return calls.filter((call) => call.options.phase === 'Plan' && call.options.label.includes(`#${issue}`)).map((call) => call.options.label.replace(/ \(.*\)$/, ''))
+}
+
+function implementedIssues(calls) {
+  return calls.filter((call) => call.options.phase === 'Implement').map((call) => Number(/#(\d+)/.exec(call.options.label)[1]))
+}
+
+{
+  const [failing, sameTrack, hardTrack, orderingTrack] = [41, 42, 43, 44]
+  const label = 'valid planner failure'
+  const { result, calls, runs } = await runPlanScenario({
+    firstIssue: failing,
+    tracks: [{ issues: [failing, sameTrack] }, { issues: [hardTrack], after: [0] }, { issues: [orderingTrack], runsAfter: [0] }],
+    prepIssues: [prepIssue(failing), prepIssue(sameTrack, { fableplan: false }), prepIssue(hardTrack, { fableplan: false }), prepIssue(orderingTrack, { fableplan: false })],
+    plan: { blocked: false, failed: true, failed_reason: FAILED_REASON, flags: [] },
+    mutate: (state) => {
+      state.comments.push(comment(9900, OTHER_ACCOUNT))
+      state.comments.find((entry) => entry.id === 9001).updated_at = '2026-12-02T10:00:00Z'
+    },
+  })
+  const record = result.results.find((entry) => entry.issue === failing)
+  check(record?.status === 'plan_failed', `${label}: status ${record?.status}, expected plan_failed`)
+  check(record?.failed_reason === FAILED_REASON, `${label}: failed_reason not recorded as data`)
+  check(record?.plan_check?.comment_check === 'clean', `${label}: comment check ${record?.plan_check?.comment_check}, expected clean (an old posting-account comment on page 2 and a concurrent comment by another account)`)
+  check(!String(record?.blocker).includes('INERT-FAILED-REASON'), `${label}: the generated blocker copies the planner reason`)
+  check(record?.pr === undefined && record?.validation?.status === 'ran', `${label}: record has a pull request or lost its validation metadata`)
+  check(JSON.stringify(planLabels(calls, failing)) === JSON.stringify([`plan-evidence:#${failing} before`, `plan:#${failing}`, `plan-evidence:#${failing} after`]), `${label}: dispatch order ${JSON.stringify(planLabels(calls, failing))}`)
+  check(runs.length === 2 && runs.every((run) => run.output.payload.errors.length === 0 && run.output.payload.comments.length >= 150), `${label}: the evidence program did not read every page cleanly`)
+  check(runs.every((run) => !JSON.stringify(run.output).includes('comment 90')), `${label}: the evidence program printed comment text`)
+  check(JSON.stringify(implementedIssues(calls)) === JSON.stringify([orderingTrack]), `${label}: implemented ${JSON.stringify(implementedIssues(calls))}, expected only the ordering-only successor`)
+  check(!calls.some((call) => call.prompt.includes('plan constraints returned by the planning agent')), `${label}: plan constraints reached a builder or reviewer`)
+  check(!calls.some((call) => call.options.phase === 'Review Loop'), `${label}: a review agent ran`)
+  for (const dependent of [sameTrack, hardTrack]) {
+    const dependentRecord = result.results.find((entry) => entry.issue === dependent)
+    check(dependentRecord?.status === 'dependency_blocked', `${label}: hard dependent #${dependent} is ${dependentRecord?.status}`)
+    check(!String(dependentRecord?.blocker).includes('INERT-FAILED-REASON'), `${label}: dependent #${dependent} copies the planner reason`)
+  }
+  check(result.results.find((entry) => entry.issue === orderingTrack)?.status === 'pr_open', `${label}: the runsAfter successor did not build`)
+  const planCall = calls.find((call) => call.options.label.startsWith(`plan:#${failing}`))
+  const evidenceCall = calls.find((call) => call.options.label.startsWith(`plan-evidence:#${failing}`))
+  const required = planCall?.options.schema.required || []
+  check(required.includes('blocked') && required.includes('failed') && !required.includes('plan') && !required.includes('constraints'), `${label}: plan schema does not admit a failed payload with no plan fields`)
+  check(planCall?.options.schema.properties.failed_reason?.type === 'string', `${label}: plan schema has no failed_reason`)
+  for (const phrase of ['## Blocked plan (', '## Implementation plan (', 'an unresolved dependency or an open product decision', 'the issue requires a mechanism that does not exist', 'your own approach rests on a false assumption that you cannot correct', 'Post nothing', 'Never set both blocked and failed', 'pass no `--repo` or `--hostname` flag']) {
+    check(Boolean(planCall?.prompt.includes(phrase)), `${label}: plan prompt lacks ${JSON.stringify(phrase)}`)
+  }
+  check(!planCall?.prompt.includes('or the plan depends on a missing mechanism or a false assumption it cannot correct'), `${label}: plan prompt still classifies a planner error as blocked`)
+  check(Boolean(evidenceCall?.prompt.includes(`comment-evidence.cjs ${failing}`)) && evidenceCall?.options.effort === 'low', `${label}: evidence prompt does not run the fixed program`)
+}
+
+const INVALID_PLAN_CASES = [
+  { name: 'both states', plan: { blocked: true, failed: true, failed_reason: FAILED_REASON }, problem: 'both blocked and failed' },
+  { name: 'blank reason', plan: { blocked: false, failed: true, failed_reason: '   ' }, problem: 'no failed_reason' },
+  { name: 'missing reason', plan: { blocked: false, failed: true }, problem: 'no failed_reason' },
+  { name: 'plan text', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON, plan: '1. step' }, problem: 'returns plan text' },
+  { name: 'constraints', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON, constraints: ['P keep the guard'] }, problem: 'returns plan constraints' },
+  { name: 'own comment on a later page', count: 100, plan: { blocked: false, failed: true, failed_reason: FAILED_REASON }, mutate: (state) => state.comments.push(comment(9950, POSTING_ACCOUNT)), problem: 'posting account added or edited a comment', commentCheck: 'planner_comment' },
+  { name: 'own baseline comment edited in place', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON }, mutate: (state) => { state.comments.find((entry) => entry.id === 9000).updated_at = '2026-12-02T10:00:00Z' }, problem: 'posting account added or edited a comment', commentCheck: 'planner_comment' },
+  { name: 'own comment beside another account', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON }, mutate: (state) => state.comments.push(comment(9951, OTHER_ACCOUNT), comment(9952, POSTING_ACCOUNT)), problem: 'posting account added or edited a comment', commentCheck: 'planner_comment' },
+  { name: 'failed not boolean', plan: { blocked: false, plan: '1. step', constraints: [] }, problem: 'failed is not a boolean', noAfter: true },
+  { name: 'ready without plan text', plan: { blocked: false, failed: false, constraints: [] }, problem: 'ready result returns no plan text', noAfter: true },
+]
+
+for (const testCase of INVALID_PLAN_CASES) {
+  const [issue, dependent] = [51, 52]
+  const label = `invalid planner result: ${testCase.name}`
+  const { result, calls } = await runPlanScenario({
+    firstIssue: issue,
+    count: testCase.count ?? 150,
+    tracks: [[issue, dependent]],
+    prepIssues: [prepIssue(issue), prepIssue(dependent, { fableplan: false })],
+    plan: testCase.plan,
+    mutate: testCase.mutate,
+  })
+  const record = result.results.find((entry) => entry.issue === issue)
+  check(record?.status === 'plan_invalid', `${label}: status ${record?.status}, expected plan_invalid`)
+  check((record?.plan_check?.problems || []).some((problem) => problem.includes(testCase.problem)), `${label}: problems ${JSON.stringify(record?.plan_check?.problems)} do not name ${testCase.problem}`)
+  if (testCase.commentCheck) check(record?.plan_check?.comment_check === testCase.commentCheck, `${label}: comment check ${record?.plan_check?.comment_check}`)
+  check(implementedIssues(calls).length === 0, `${label}: an implementation started`)
+  check(result.results.find((entry) => entry.issue === dependent)?.status === 'dependency_blocked', `${label}: the in-track dependent was not held`)
+  check(planLabels(calls, issue).includes(`plan-evidence:#${issue} after`) === !testCase.noAfter, `${label}: after-plan evidence ${testCase.noAfter ? 'ran for a result that reports no failure' : 'did not run'}`)
+}
+
+const UNVERIFIED_CASES = [
+  { name: 'after evidence missing', evidenceMode: { after: 'null' } },
+  { name: 'before evidence threw', evidenceMode: { before: 'throw' } },
+  { name: 'program changed by the agent', evidenceMode: { before: 'tamper-script' } },
+  { name: 'relay changed by the agent', evidenceMode: { after: 'tamper-relay' } },
+  { name: 'account change', mutate: (state) => { state.user = { id: 3003, login: 'someone-else' } } },
+  { name: 'baseline comment removed', mutate: (state) => { state.comments.splice(5, 1) } },
+  { name: 'new comment with no author', mutate: (state) => state.comments.push(comment(9960, null)) },
+  { name: 'incomplete pages', mutate: (state) => { state.countSkew = 1 } },
+  { name: 'comment with no update time', mutate: (state) => { delete state.comments[4].updated_at } },
+  { name: 'edited comment with no author', mutate: (state) => { state.comments[4].user = null; state.comments[4].updated_at = '2026-12-02T10:00:00Z' } },
+  { name: 'host change', mutate: (state) => { state.url = 'https://ghe.example.invalid/fixture-owner/fixture-repo' } },
+]
+
+for (const testCase of UNVERIFIED_CASES) {
+  const [issue, dependent] = [61, 62]
+  const label = `unverified planner failure: ${testCase.name}`
+  const { result, calls } = await runPlanScenario({
+    firstIssue: issue,
+    tracks: [[issue, dependent]],
+    prepIssues: [prepIssue(issue), prepIssue(dependent, { fableplan: false })],
+    plan: { blocked: false, failed: true, failed_reason: FAILED_REASON },
+    mutate: testCase.mutate,
+    evidenceMode: testCase.evidenceMode,
+  })
+  const record = result.results.find((entry) => entry.issue === issue)
+  check(record?.status === 'plan_verification_failed', `${label}: status ${record?.status}, expected plan_verification_failed`)
+  check(record?.plan_check?.comment_check === 'unverified' && typeof record?.plan_check?.comment_detail === 'string', `${label}: comment check ${record?.plan_check?.comment_check}`)
+  check(record?.failed_reason === FAILED_REASON, `${label}: failed_reason not recorded`)
+  check(!String(record?.blocker).includes('INERT-FAILED-REASON'), `${label}: the blocker copies the planner reason`)
+  check(planLabels(calls, issue).includes(`plan:#${issue}`), `${label}: the planner was not dispatched`)
+  check(implementedIssues(calls).length === 0, `${label}: an implementation started`)
+  check(result.results.find((entry) => entry.issue === dependent)?.status === 'dependency_blocked', `${label}: the in-track dependent was not held`)
+}
+
+{
+  const [issue, dependent] = [71, 72]
+  const label = 'genuine blocker'
+  const { result, calls } = await runPlanScenario({
+    firstIssue: issue,
+    tracks: [{ issues: [issue] }, { issues: [dependent], runsAfter: [0] }],
+    prepIssues: [prepIssue(issue), prepIssue(dependent, { fableplan: false })],
+    plan: { blocked: true, failed: false, blocked_reason: 'issue #70 must land first', plan: '## Blocked plan (Fable 5.2)', constraints: [] },
+    mutate: (state) => state.comments.push(comment(9970, POSTING_ACCOUNT)),
+  })
+  const record = result.results.find((entry) => entry.issue === issue)
+  check(record?.status === 'blocked' && String(record?.blocker).includes('plan is blocked'), `${label}: status ${record?.status}, expected blocked`)
+  check(JSON.stringify(planLabels(calls, issue)) === JSON.stringify([`plan-evidence:#${issue} before`, `plan:#${issue}`]), `${label}: dispatch order ${JSON.stringify(planLabels(calls, issue))}`)
+  check(JSON.stringify(implementedIssues(calls)) === JSON.stringify([dependent]), `${label}: implemented ${JSON.stringify(implementedIssues(calls))}`)
+}
+
+{
+  const issue = 81
+  const label = 'ready plan with real comment evidence'
+  const { result, calls } = await runPlanScenario({
+    firstIssue: issue,
+    tracks: [[issue]],
+    prepIssues: [prepIssue(issue)],
+    plan: { blocked: false, failed: false, plan: '1. step', constraints: PLAN_CONSTRAINTS },
+    mutate: (state) => state.comments.push(comment(9980, POSTING_ACCOUNT)),
+  })
+  check(result.results.find((entry) => entry.issue === issue)?.status === 'pr_open', `${label}: the ready plan did not build`)
+  check(JSON.stringify(planLabels(calls, issue)) === JSON.stringify([`plan-evidence:#${issue} before`, `plan:#${issue}`]), `${label}: dispatch order ${JSON.stringify(planLabels(calls, issue))}`)
+  const implementCall = calls.find((call) => call.options.phase === 'Implement')
+  check(PLAN_MARKS.every((mark) => implementCall?.prompt.includes(mark)), `${label}: the ready plan constraints did not reach the builder`)
+}
+
+for (const [name, plan, evidenceMode] of [
+  ['thrown planner', () => { throw new Error('planner crashed') }, {}],
+  ['planner with no result', null, {}],
+  ['ready plan after a failed baseline read', { blocked: false, failed: false, plan: '1. step', constraints: [] }, { before: 'throw' }],
+]) {
+  const issue = 91
+  const label = `build fallback: ${name}`
+  const { result, calls } = await runPlanScenario({
+    firstIssue: issue,
+    tracks: [[issue]],
+    prepIssues: [prepIssue(issue)],
+    plan,
+    evidenceMode,
+  })
+  check(result.results.find((entry) => entry.issue === issue)?.status === 'pr_open', `${label}: the build did not run (${result.results.find((entry) => entry.issue === issue)?.status})`)
+  check(!planLabels(calls, issue).includes(`plan-evidence:#${issue} after`), `${label}: after-plan evidence ran with no reported failure`)
+  check(JSON.stringify(implementedIssues(calls)) === JSON.stringify([issue]), `${label}: implemented ${JSON.stringify(implementedIssues(calls))}`)
+}
+
+rmSync(scratch, { recursive: true, force: true })
 
 if (failures.length) {
   console.log(`milestone-pipeline integration: ${failures.length} of ${checks} checks failed`)
