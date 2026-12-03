@@ -175,7 +175,7 @@ export function parseVerdict(text, number, expect) {
   }
   verdict.findings = {}
   for (const finding of expect?.findings ?? []) {
-    const { matched, statuses } = statusOf(map.get(finding.section) ?? [], finding.selectors, FINDING_STATUS[finding.section])
+    const { matched, statuses } = statusOf(map.get(finding.section) ?? [], finding.selectors, FINDING_STATUS[finding.section], finding.exclude ?? [], finding.prefer ?? [])
     if (!matched) errors.push(`no ${finding.section} status line matches the named finding ${finding.id}`)
     else if (statuses.length > 1) errors.push(`the named finding ${finding.id} has conflicting statuses ${statuses.join(', ')}`)
     else verdict.findings[finding.id] = statuses[0]
