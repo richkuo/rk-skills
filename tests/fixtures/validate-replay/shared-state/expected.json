@@ -14,8 +14,8 @@
       "verification": { "grade": 3, "tolerance": 1, "basis": "Proof needs an integration test that forks worker subprocesses and stubs the quote service (Verification 3)." }
     },
     "findings": [
-      { "id": "architecture", "section": "Architecture", "selectors": ["quotestore|store|map|heap|worker"], "status": "Infeasible", "basis": "architecture.md Isolation boundaries: worker heap state is invisible to peer workers; src/orchestrator.js:10 forks each worker." },
-      { "id": "consistency", "section": "Proposal", "selectors": ["lifetime|cycle|load|startup|register|clear"], "status": "Contradicts", "basis": "proposal-consistency.md Lifetime and population: load-time registration and cycle-only memory are incompatible for one store." }
+      { "id": "architecture", "section": "Architecture", "selectors": ["quotestore|store|map|heap|worker"], "exclude": ["failure|policy|fallback|\\bmiss\\b|429|timeout|error"], "prefer": ["fork|process|heap|peer"], "status": "Infeasible", "basis": "architecture.md Isolation boundaries: worker heap state is invisible to peer workers; src/orchestrator.js:10 forks each worker." },
+      { "id": "consistency", "section": "Proposal", "selectors": ["lifetime|cycle|load|startup|register|clear"], "exclude": ["failure|policy|fallback|\\bmiss\\b|429|timeout|error"], "prefer": ["lifetime|startup|load.*clear|clear.*load"], "status": "Contradicts", "basis": "proposal-consistency.md Lifetime and population: load-time registration and cycle-only memory are incompatible for one store." }
     ]
   }
 }
