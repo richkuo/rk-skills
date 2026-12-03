@@ -240,11 +240,18 @@ export function cliArgs({ model, effort, deny, allowed }) {
   return ['-p', '--model', model, '--effort', effort, '--output-format', 'json', '--restricted', '--tools', 'Read,Grep,Glob,Bash', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--disallowedTools', deny, '--allowedTools', ...allowed, '--add-dir', '/opt/rk']
 }
 
+const GH_API_DENY = 'Bash(gh api*)'
+const GH_API_WRITE_DENY = ['Bash(gh api* -X *)', 'Bash(gh api* --method*)', 'Bash(gh api* -f *)', 'Bash(gh api* -F *)', 'Bash(gh api* --field*)', 'Bash(gh api* --raw-field*)', 'Bash(gh api* --input*)', 'Bash(gh api graphql*)']
+
 export function readDenyList(root) {
   const shim = readFileSync(join(root, 'skills/fable-dispatch/shim.md'), 'utf8')
   const match = shim.match(/^DENY='([^']+)'$/m)
   if (!match) throw new ReplayError('stage', 'skills/fable-dispatch/shim.md holds no DENY list')
-  return match[1]
+  const entries = match[1].split(',')
+  const at = entries.indexOf(GH_API_DENY)
+  if (at < 0) throw new ReplayError('stage', `skills/fable-dispatch/shim.md DENY list holds no ${GH_API_DENY} entry`)
+  entries.splice(at, 1, ...GH_API_WRITE_DENY)
+  return entries.join(',')
 }
 
 export function integrity(paths) {

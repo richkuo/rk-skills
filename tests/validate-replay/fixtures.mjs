@@ -54,7 +54,8 @@ function validateExpected(id, expected) {
     ids.add(claim.id)
     if (!CLAIM_STATUSES.has(claim.status)) problems.push(`claim ${claim.id} has the status ${JSON.stringify(claim.status)}`)
     if (!Array.isArray(claim.selectors) || !claim.selectors.length) problems.push(`claim ${claim.id} has no selectors`)
-    for (const selector of claim.selectors ?? []) {
+    if (claim.exclude !== undefined && !Array.isArray(claim.exclude)) problems.push(`claim ${claim.id} has an exclude that is not a list`)
+    for (const selector of [...(claim.selectors ?? []), ...(Array.isArray(claim.exclude) ? claim.exclude : [])]) {
       try {
         new RegExp(selector, 'i')
       } catch {

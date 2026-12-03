@@ -110,8 +110,9 @@ function parseUpdate(line) {
   return { fields, missing }
 }
 
-function statusOf(lines, selectors, pattern) {
+function statusOf(lines, selectors, pattern, exclude = []) {
   const regexes = selectors.map((selector) => new RegExp(selector, 'i'))
+  const excluded = exclude.map((selector) => new RegExp(selector, 'i'))
   const statuses = new Set()
   let matched = 0
   for (const line of lines) {
@@ -119,6 +120,7 @@ function statusOf(lines, selectors, pattern) {
     if (!status) continue
     const rest = line.slice(status[0].length)
     if (!regexes.every((regex) => regex.test(rest))) continue
+    if (excluded.some((regex) => regex.test(rest))) continue
     matched += 1
     statuses.add(titleCase(status[1]))
   }
@@ -165,7 +167,7 @@ export function parseVerdict(text, number, expect) {
   const map = sections(lines)
   verdict.claims = {}
   for (const claim of expect?.claims ?? []) {
-    const { matched, statuses } = statusOf(map.get('Claims') ?? [], claim.selectors, CLAIM_STATUS)
+    const { matched, statuses } = statusOf(map.get('Claims') ?? [], claim.selectors, CLAIM_STATUS, claim.exclude ?? [])
     if (!matched) errors.push(`no Claims line matches the named claim ${claim.id}`)
     else if (statuses.length > 1) errors.push(`the named claim ${claim.id} has conflicting statuses ${statuses.join(', ')}`)
     else verdict.claims[claim.id] = statuses[0]

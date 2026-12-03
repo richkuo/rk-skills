@@ -39,7 +39,7 @@ const UPDATE_REFUTED = (variant) => {
   return `Claims:
 - ${euro} formatPrice drops the euro symbol because the map has no EUR entry — src/format.js:3 maps EUR to 'EUR '
 - Verified formatPrice(-500) prints $-5.00 with the minus sign after the symbol — src/format.js:8-10
-Proposal:
+${variant === 'overlap' ? "- Verified formatPrice puts the sign after the symbol for each currency; formatPrice(-1999, 'EUR') gives 'EUR -19.99' — src/format.js:8-10\n" : ''}Proposal:
 - Goal: Price text puts the minus sign before the currency symbol.
 Axes:
 - Scope 1 — src/format.js and test/format.test.js
@@ -81,7 +81,7 @@ Evidence:
 
 const CLOSE_INVALID = (variant) => `${variant === 'missing-claim' ? '' : `Claims:
 - Refuted slugify runs twice for each create-post request; src/router.js never calls it — src/handler.js:4 is the only call
-`}**#25: Close issue? Yes — Invalid** — the duplicate call does not exist, so the cache has nothing to reuse.
+${variant === 'overlap' ? '- Unverified the duplicate call doubles the slug work for each request — no measurement in the repository\n' : ''}`}**#25: Close issue? Yes — Invalid** — the duplicate call does not exist, so the cache has nothing to reuse.
 Baseline: 0000000
 Evidence:
 - one slugify call per request — search \`git grep -n slugify "$BASE" -- src\`; hits at BASE: src/slug.js, src/handler.js
@@ -117,7 +117,7 @@ const VERDICTS = {
   blocked: BLOCKED,
   'shared-state': SHARED_STATE,
 }
-const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim']
+const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap']
 
 function stubScript() {
   const lines = ['verdict_text() {', '  case "$1/$2" in']
@@ -328,6 +328,17 @@ section = 'malformed results'
   }
 }
 
+section = 'claim lines that share words'
+{
+  const dir = newDir('overlap', ['overlap:update-refuted', 'overlap:close-invalid'], 'A')
+  const r = await replay('overlap', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'update-refuted', '--case', 'close-invalid', '--cli', stub, '--timeout', '120'])
+  check(r.status === 0, `a second claim line that shares words with a named claim does not fail the run (exit ${r.status})`)
+  const [refuted] = samplesOf(r.report, 'update-refuted', 'new')
+  check(refuted?.status === 'valid' && refuted?.verdict?.claims?.['euro-symbol'] === 'Refuted' && refuted?.verdict?.claims?.['minus-sign'] === 'Verified', `update-refuted: a minus-sign line that names EUR leaves the euro claim Refuted (${failureText(refuted)} ${JSON.stringify(refuted?.verdict?.claims)})`)
+  const [invalid] = samplesOf(r.report, 'close-invalid', 'new')
+  check(invalid?.status === 'valid' && invalid?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: a line about the cost of the duplicate call leaves the named claim Refuted (${failureText(invalid)} ${JSON.stringify(invalid?.verdict?.claims)})`)
+}
+
 section = 'timeout and CLI status'
 {
   const dir = newDir('timeout', ['sleep:blocked', 'exit-nonzero:update-no'], 'A')
@@ -389,8 +400,8 @@ section = 'isolation unavailable'
   check(direct.status === 86 && /rk-replay-preflight:/.test(direct.stderr), `the in-container preflight refuses an unsafe launch (exit ${direct.status}, ${direct.stderr.trim()})`)
 }
 
-function startMock(text) {
-  const record = { requests: [] }
+function startMock(text, toolCommands = []) {
+  const record = { requests: [], toolTurns: [] }
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -408,6 +419,23 @@ function startMock(text) {
       if (body.model === 'redirect-probe') return new Response(null, { status: 307, headers: { location: 'http://evil.example/v1/messages' } })
       const model = body.model ?? 'mock'
       const id = `msg_${Math.random().toString(16).slice(2, 14)}`
+      const results = (body.messages ?? []).flatMap((message) => (Array.isArray(message.content) ? message.content : [])).filter((block) => block.type === 'tool_result')
+      if (Array.isArray(body.tools) && body.tools.some((tool) => tool.name === 'Bash') && results.length < toolCommands.length) {
+        const command = toolCommands[results.length]
+        const toolId = `toolu_${Math.random().toString(16).slice(2, 14)}`
+        record.toolTurns.push(command)
+        const input = { command, description: 'replay probe' }
+        if (!body.stream) return Response.json({ id, type: 'message', role: 'assistant', model, content: [{ type: 'tool_use', id: toolId, name: 'Bash', input }], stop_reason: 'tool_use', stop_sequence: null, usage: { input_tokens: 5, output_tokens: 20 } })
+        const toolEvents = [
+          ['message_start', { type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5, output_tokens: 1 } } }],
+          ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: toolId, name: 'Bash', input: {} } }],
+          ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } }],
+          ['content_block_stop', { type: 'content_block_stop', index: 0 }],
+          ['message_delta', { type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 20 } }],
+          ['message_stop', { type: 'message_stop' }],
+        ]
+        return new Response(toolEvents.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'request-id': 'req_mock' } })
+      }
       const events = [
         ['message_start', { type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5, output_tokens: 1 } } }],
         ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }],
@@ -477,6 +505,38 @@ section = 'Claude Code through the model route'
   check(o.status === 0, `Claude Code runs with an OAuth token through the broker (exit ${o.status}): ${o.stdout.slice(-1500)}`)
   check(oauthMessages.length > 0 && oauthMessages.every((entry) => entry.authorization === `Bearer ${OAUTH}` && entry.apiKey === null), `every model request carries the injected token (${JSON.stringify(oauthMessages[0])})`)
   check(!o.all.includes(OAUTH), 'the token appears in no report or log')
+}
+
+section = 'Claude Code tool calls under the permission flags'
+{
+  const TIMELINE = 'gh api --paginate repos/replay-fixtures/update-no/issues/22/timeline'
+  const run = async (name, command) => {
+    const mock = startMock(UPDATE_NO('default'), [command])
+    const r = await replay(name, ['--old', 'base', '--new', 'base', '--runs', '1', '--case', 'update-no', '--model-upstream', mock.url, '--timeout', '300'], { env: { ANTHROPIC_API_KEY: CREDENTIAL } })
+    mock.server.stop(true)
+    return { r, mock, samples: ['old', 'new'].map((side) => samplesOf(r.report, 'update-no', side)[0]) }
+  }
+  const timeline = await run('tool-timeline', TIMELINE)
+  check(timeline.mock.record.toolTurns.length === 2, `the mock sent the timeline tool call on each side (${timeline.mock.record.toolTurns.length})`)
+  for (const sample of timeline.samples) {
+    check(sample?.status === 'valid', `the prompt's timeline command leaves the sample valid (${failureText(sample)})`)
+    check(Array.isArray(sample?.envelope?.permission_denials) && sample.envelope.permission_denials.length === 0, `the timeline command adds no permission denial (${JSON.stringify(sample?.envelope?.permission_denials)})`)
+    check(sample?.gh?.requests?.some((entry) => entry.allowed && entry.argv.join(' ') === TIMELINE.slice(3)), `the responder served the timeline request (${JSON.stringify(sample?.gh?.requests)})`)
+  }
+  check(timeline.r.status === 0, `the timeline run exits 0 (exit ${timeline.r.status})`)
+  const write = await run('tool-write', 'gh api repos/replay-fixtures/update-no/issues/22/comments -f body=x')
+  for (const sample of write.samples) {
+    const denied = (sample?.envelope?.permission_denials ?? []).length > 0
+    const refused = (sample?.gh?.denials ?? []).length > 0
+    check(sample?.status !== 'valid' && (denied || refused), `a gh api write fails the sample (status ${sample?.status}, denials ${JSON.stringify(sample?.envelope?.permission_denials)}, responder ${JSON.stringify(sample?.gh?.denials)})`)
+    check(!sample?.gh?.requests?.some((entry) => entry.allowed && entry.argv.includes('-f')), 'the responder served no write request')
+  }
+  const unlisted = await run('tool-unlisted', 'gh api repos/replay-fixtures/update-no/issues/22/comments')
+  for (const sample of unlisted.samples) check(sample?.status !== 'valid' && (sample?.envelope?.permission_denials ?? []).length > 0 && !(sample?.gh?.requests ?? []).length, `a gh api read outside the allow list is refused before it runs (status ${sample?.status}, responder ${JSON.stringify(sample?.gh?.requests)})`)
+  const capital = await run('tool-grep-capital', 'git grep -n FOO origin/main')
+  for (const sample of capital.samples) check(sample?.status !== 'valid' && (sample?.envelope?.permission_denials ?? []).some((entry) => entry.tool_input?.command === 'git grep -n FOO origin/main'), `the rest of the deny list still applies: a capital-O git grep is refused (status ${sample?.status}, denials ${JSON.stringify(sample?.envelope?.permission_denials)})`)
+  const mixed = await run('tool-grep-mixed', 'git grep -n Foo origin/main')
+  for (const sample of mixed.samples) check(sample?.status === 'valid' && (sample?.envelope?.permission_denials ?? []).length === 0, `a git grep with no capital O runs under the allow list (status ${sample?.status}, denials ${JSON.stringify(sample?.envelope?.permission_denials)})`)
 }
 
 sh('chmod', ['-R', 'u+w', scratch])
