@@ -30,12 +30,12 @@ List each current-behavior claim (causes, citations, sets, negatives, benefit pr
 Trace each scenario through its conditions and config. Code outranks prose. Verify independently, even for the repo owner, recent code, or runtime state machines. Apply every triggered depth rule:
 
 1. Wrapper or helper: read its body and delegated or short-circuit paths.
-2. Set: find real call sites, establish membership, diff the claimed set.
-3. Benefit: prove the broken baseline exists in code, comments, or history.
+2. Set: find real call sites, establish membership, diff the claimed set. A proposed site list is a set claim: search each affected field or symbol across its package, enumerate its readers, writers, defaults, validators, serializers, reload copies, and tests, and diff that set against the issue.
+3. Benefit: prove the broken baseline exists in code, comments, or history. For a deduplication, latency, or single-source benefit, name each existing cache, inject, or precompute facility at its real layer and the work it already avoids.
 4. Conjunction or negative: split atomic assertions; prove absence on all paths.
 5. Negative over a window: trace the event-to-boundary dispatch and every producer.
 6. Superlative, method-over-set, or cited baseline: establish population, tool coverage, source history.
-7. Aggregate, dedupe, prorate, or shared state: verify the partition boundary and key against the scope.
+7. Aggregate, dedupe, prorate, or shared state, current or proposed: verify that the enclosing partition boundary and key match the scope of the data that feeds it.
 8. Missing, undocumented, or unhandled surface: read surrounding content, find stale copy, diff deliverables.
 
 Evidence outranks every verdict; reconcile it across bullets and paired findings.
@@ -50,11 +50,11 @@ Lead Proposal with a ≤55-word ASD-STE100 Goal stating the outcome. A refuted p
 
 #### 5a. Architecture
 
-For every proposal step 2 flagged, read [architecture.md](architecture.md) completely and apply it after claim tracing.
+For every proposal step 2 flagged, read [design-review.md](design-review.md) completely once, after claim tracing, and apply its Architecture and Failure policy sections.
 
 #### 5b. Self-consistency
 
-Whenever 5a runs, read [proposal-consistency.md](proposal-consistency.md) completely and apply it to the issue text.
+Whenever 5a runs, apply the Consistency and Failure policy sections of the same [design-review.md](design-review.md) to the issue text. Steps 5a and 5b give separate findings.
 
 #### 5c. General checks
 
