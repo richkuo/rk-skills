@@ -2,7 +2,7 @@
 
 Read this file once, after claim tracing, for a proposal that step 2 flagged. Step 5a applies the Architecture sections and gives the Architecture verdict. Step 5b applies the Consistency sections and gives the Consistency verdict. The Failure policy section serves both steps.
 
-Step 3 owns the claim evidence: set membership and the site set (rule 2), the broken baseline and the existing facilities with the work they avoid (rule 3), and the partition boundary and key (rule 7). Cite that evidence here. Trace again only a site or path that step 3 did not reach.
+Step 3 owns the claim evidence: set membership and the site set (rule 2), the broken baseline and the existing facilities with the work they avoid (rule 3), and the partition boundary and key (rule 7). Cite that evidence here. Trace again only a site or path that step 3 did not reach, and apply rule 7 here to each aggregate or shared state item that the proposal adds and that step 3 did not check.
 
 ## Architecture (step 5a)
 
@@ -25,9 +25,10 @@ For each shared or authoritative state item, require or derive:
 | Medium | Heap, database, file, queue, or remote procedure call |
 | Population | Writer, timing, invalidation, and reload behavior |
 | Consumer access | Inject, pull, subscribe, or explicit recompute fallback |
+| Partition and key | Enclosing partition boundary and key that match the scope of the data that feeds the item (step 3 rule 7) |
 | Failure policy | The behavior that the Failure policy section requires |
 
-Mark the design Underspecified when a required answer is absent, and supply the code-grounded answer when possible.
+Mark the design Underspecified when a required answer is absent, and supply the code-grounded answer when possible. Report a partition boundary or key that does not match that scope under Architecture, and give the boundary and key that match.
 
 ### Isolation boundaries
 
@@ -55,7 +56,7 @@ For Underspecified or Infeasible, add `Optimal direction (this repo):` with the 
 
 ### Lifetime and population
 
-Trace each proposed state item from creation through population and reads to clearing or restart. Find the issue statements that set its timing: search for `on add`, `on load`, `register`, `first access`, `each cycle`, `ephemeral`, `persist`, `cache`, `global`, and `shared`. List each statement:
+Trace each proposed state item from creation through population and reads to clearing or restart. List every issue statement that says when the item is created, populated, read, cleared, or persisted, however it is worded. Then search the issue for `on add`, `on load`, `startup`, `boot`, `import`, `init`, `register`, `first access`, `each cycle`, `per cycle`, `reset`, `ephemeral`, `persist`, `cache`, `global`, and `shared`, and add each timing statement that the search finds and the list does not hold. The search only adds rows. It never removes or limits them. Each statement is one row:
 
 | Source section | When | Medium | Survives restart |
 |---|---|---|---|

@@ -35,7 +35,7 @@ Trace each scenario through its conditions and config. Code outranks prose. Veri
 4. Conjunction or negative: split atomic assertions; prove absence on all paths.
 5. Negative over a window: trace the event-to-boundary dispatch and every producer.
 6. Superlative, method-over-set, or cited baseline: establish population, tool coverage, source history.
-7. Aggregate, dedupe, prorate, or shared state: verify that the enclosing partition boundary and key match the scope that feeds the facility.
+7. Aggregate, dedupe, prorate, or shared state, current or proposed: verify that the enclosing partition boundary and key match the scope of the data that feeds it.
 8. Missing, undocumented, or unhandled surface: read surrounding content, find stale copy, diff deliverables.
 
 Evidence outranks every verdict; reconcile it across bullets and paired findings.
