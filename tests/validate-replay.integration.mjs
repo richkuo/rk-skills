@@ -105,7 +105,7 @@ ${variant === 'overlap' || variant === 'both' ? '- Gaps no failure policy when t
 - Risk 2 — runtime behavior
 - Uncertainty 3 — architecture gap with an Optimal
 - Verification 3 — subprocess test
-**#27: Update issue description? Yes** · Complexity: 68/100 — Capability 2 (Risk 2, Uncertainty 3 — architecture gap); Volume 18 (Scope 2, Coupling 4, Verification 3)${variant === 'missing-field' ? '' : ' · plan: no'} · Scope: OK
+**#27: Update issue description? Yes** · Complexity: ${variant === 'wrong-score' ? 93 : 68}/100 — Capability ${variant === 'wrong-score' ? 3 : 2} (Risk 2, Uncertainty 3 — architecture gap); Volume 18 (Scope 2, Coupling 4, Verification 3)${variant === 'missing-field' ? '' : variant === 'wrong-score' ? ' · plan: yes' : ' · plan: no'} · Scope: OK
 - Rewrite the Approach around the orchestrator.
 → Recommend "update issue" to apply the edits above; or "work on issue" to build as-is.`
 
@@ -117,7 +117,7 @@ const VERDICTS = {
   blocked: BLOCKED,
   'shared-state': SHARED_STATE,
 }
-const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence', 'both']
+const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence', 'both', 'wrong-score']
 
 function stubScript() {
   const lines = ['verdict_text() {', '  case "$1/$2" in']
@@ -326,6 +326,24 @@ section = 'malformed results'
     check(oldSample?.status === 'valid', `${id}: the old side stays valid`)
     check(new RegExp(`FAILURE ${id} new run 1`).test(r.stdout), `${id}: the text report lists the failure`)
   }
+}
+
+section = 'score arithmetic'
+{
+  const dir = newDir('wrong-score', ['wrong-score:shared-state'], 'A')
+  const r = await replay('wrong-score', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
+  check(r.status === 1, `a score that its grades do not give exits nonzero (exit ${r.status})`)
+  const [wrong] = samplesOf(r.report, 'shared-state', 'new')
+  const [right] = samplesOf(r.report, 'shared-state', 'old')
+  const text = failureText(wrong)
+  check(wrong?.status === 'failure' && /^\[parse\] score arithmetic: /.test(text), `the wrong score fails the sample through the parse failure path (${text})`)
+  check(/writes Capability 3; its grades \(Scope 2, Coupling 4, Risk 2, Uncertainty 3, Verification 3\) give Capability 2/.test(text), `the failure names the Capability mismatch (${text})`)
+  check(/writes score 93; its grades \(Scope 2, Coupling 4, Risk 2, Uncertainty 3, Verification 3\) give score 68/.test(text), `the failure names the score mismatch (${text})`)
+  check(/writes plan: yes; its grades give score 68 and the issue title score is 37, so the plan signal is no/.test(text), `the failure names the plan mismatch (${text})`)
+  check(!/Volume/.test(text), `a Volume that follows from the grades is not reported (${text})`)
+  check(/FAILURE shared-state new run 1 \[parse\]: score arithmetic: .*Capability 3/.test(r.stdout), `the text report lists the failure (${r.stdout.slice(-1500)})`)
+  check(right?.status === 'valid' && right?.verdict?.fields?.score === 68 && right?.verdict?.fields?.capability === 2, `the 68 verdict stays valid (${failureText(right)})`)
+  check(r.report?.summary.failures === 1, `only the wrong sample fails (${JSON.stringify(r.report?.failures)})`)
 }
 
 section = 'claim lines that share words'

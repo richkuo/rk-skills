@@ -64,7 +64,17 @@ Run `git log --since=7.days "$BASE" -- <touched paths>`. Check locking, migratio
 
 Read [complexity-scoring.md](complexity-scoring.md) completely and grade per its rules (grade first, compare second); report all five grades. The canonical formula:
 
-1. Capability maps `max(Risk, Uncertainty)` as `0–1 → 0`, `2 → 1`, `3 → 2`, `4 → 3`. If **Coupling ≥ 3**, use at least Capability 2.
+1. Capability comes from `max(Risk, Uncertainty)` by this table:
+
+   | `max(Risk, Uncertainty)` | Capability |
+   |---|---|
+   | 0 | 0 |
+   | 1 | 0 |
+   | 2 | 1 |
+   | 3 | 2 |
+   | 4 | 3 |
+
+   When that maximum is 2 or higher, Capability is one less than the maximum and is never equal to it. If **Coupling ≥ 3**, use at least Capability 2. The Coupling floor only raises a lower Capability to 2. It never adds a grade to the table value.
 2. Volume is `(Scope + Coupling + Verification) × 2`.
 3. Score is `25 × Capability + Volume`.
 
