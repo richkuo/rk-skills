@@ -92,10 +92,10 @@ const BLOCKED = () => `Claims:
 **#26: Validation blocked** — no production log, deploy configuration, or database record shows the ETIMEDOUT failures.`
 
 const SHARED_STATE = (variant) => `Claims:
-- Refuted each cycle requests the same quote again and again — each worker fetches one symbol, and src/quotes.js:5 keeps a 30-second disk cache
+- Verified each cycle requests the same quote again and again — each worker fetches every symbol (src/worker.js:7), and src/quotes.js:2 has no cache
 Architecture:
 - Infeasible a module-level quoteStore Map in src/worker.js lives in one worker heap (src/orchestrator.js:10)
-- Optimal: fetch each quote once per cycle in the orchestrator and pass it to its worker.
+- Optimal: fetch each quote once per cycle in the orchestrator and pass the full quote set to every worker.
 Proposal:
 - Goal: Each cycle fetches each quote once.
 - Contradicts the store is registered when the module loads at startup and cleared at the end of each cycle
