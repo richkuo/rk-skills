@@ -113,18 +113,17 @@ function parseUpdate(line) {
 function statusOf(lines, selectors, pattern, exclude = []) {
   const regexes = selectors.map((selector) => new RegExp(selector, 'i'))
   const excluded = exclude.map((selector) => new RegExp(selector, 'i'))
-  const statuses = new Set()
-  let matched = 0
+  const hits = []
   for (const line of lines) {
     const status = line.match(pattern)
     if (!status) continue
     const rest = line.slice(status[0].length)
     if (!regexes.every((regex) => regex.test(rest))) continue
-    if (excluded.some((regex) => regex.test(rest))) continue
-    matched += 1
-    statuses.add(titleCase(status[1]))
+    hits.push({ status: titleCase(status[1]), excluded: excluded.some((regex) => regex.test(rest)) })
   }
-  return { matched, statuses: [...statuses] }
+  const kept = hits.filter((hit) => !hit.excluded)
+  const chosen = kept.length ? kept : hits
+  return { matched: chosen.length, statuses: [...new Set(chosen.map((hit) => hit.status))] }
 }
 
 export function parseVerdict(text, number, expect) {

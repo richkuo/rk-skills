@@ -80,7 +80,7 @@ Evidence:
 → Recommend "close issue" to close it with the evidence above; or "work on issue" to build as-is.`
 
 const CLOSE_INVALID = (variant) => `${variant === 'missing-claim' ? '' : `Claims:
-- Refuted slugify runs twice for each create-post request; src/router.js never calls it — src/handler.js:4 is the only call
+- Refuted slugify runs twice for each create-post request${variant === 'consequence' ? ', doubling the slug work' : ''}; src/router.js never calls it — src/handler.js:4 is the only call
 ${variant === 'overlap' ? '- Unverified the duplicate call doubles the slug work for each request — no measurement in the repository\n' : ''}`}**#25: Close issue? Yes — Invalid** — the duplicate call does not exist, so the cache has nothing to reuse.
 Baseline: 0000000
 Evidence:
@@ -117,7 +117,7 @@ const VERDICTS = {
   blocked: BLOCKED,
   'shared-state': SHARED_STATE,
 }
-const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap']
+const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence']
 
 function stubScript() {
   const lines = ['verdict_text() {', '  case "$1/$2" in']
@@ -337,6 +337,10 @@ section = 'claim lines that share words'
   check(refuted?.status === 'valid' && refuted?.verdict?.claims?.['euro-symbol'] === 'Refuted' && refuted?.verdict?.claims?.['minus-sign'] === 'Verified', `update-refuted: a minus-sign line that names EUR leaves the euro claim Refuted (${failureText(refuted)} ${JSON.stringify(refuted?.verdict?.claims)})`)
   const [invalid] = samplesOf(r.report, 'close-invalid', 'new')
   check(invalid?.status === 'valid' && invalid?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: a line about the cost of the duplicate call leaves the named claim Refuted (${failureText(invalid)} ${JSON.stringify(invalid?.verdict?.claims)})`)
+  const only = newDir('consequence', ['consequence:close-invalid'], 'A')
+  const c = await replay('consequence', ['--old', 'base', '--new-dir', only, '--runs', '1', '--case', 'close-invalid', '--cli', stub, '--timeout', '120'])
+  const [single] = samplesOf(c.report, 'close-invalid', 'new')
+  check(c.status === 0 && single?.status === 'valid' && single?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: the only claim line states the claim with its consequence and still resolves (${failureText(single)} ${JSON.stringify(single?.verdict?.claims)})`)
 }
 
 section = 'timeout and CLI status'
