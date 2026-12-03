@@ -427,7 +427,7 @@ const SCRIPT_END = '\n----- END EVIDENCE SCRIPT -----'
 const FAILED_REASON = 'INERT-FAILED-REASON-6d2e the approach assumed a cache layer that the code does not have'
 
 function comment(id, account) {
-  return { id, user: account ? { id: account.id, login: account.login } : null, body: `comment ${id}` }
+  return { id, user: account ? { id: account.id, login: account.login } : null, body: `comment ${id}`, updated_at: '2026-11-01T00:00:00Z' }
 }
 
 function baselineComments(count) {
@@ -506,7 +506,10 @@ function implementedIssues(calls) {
     tracks: [{ issues: [failing, sameTrack] }, { issues: [hardTrack], after: [0] }, { issues: [orderingTrack], runsAfter: [0] }],
     prepIssues: [prepIssue(failing), prepIssue(sameTrack, { fableplan: false }), prepIssue(hardTrack, { fableplan: false }), prepIssue(orderingTrack, { fableplan: false })],
     plan: { blocked: false, failed: true, failed_reason: FAILED_REASON, flags: [] },
-    mutate: (state) => state.comments.push(comment(9900, OTHER_ACCOUNT)),
+    mutate: (state) => {
+      state.comments.push(comment(9900, OTHER_ACCOUNT))
+      state.comments.find((entry) => entry.id === 9001).updated_at = '2026-12-02T10:00:00Z'
+    },
   })
   const record = result.results.find((entry) => entry.issue === failing)
   check(record?.status === 'plan_failed', `${label}: status ${record?.status}, expected plan_failed`)
@@ -544,8 +547,9 @@ const INVALID_PLAN_CASES = [
   { name: 'missing reason', plan: { blocked: false, failed: true }, problem: 'no failed_reason' },
   { name: 'plan text', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON, plan: '1. step' }, problem: 'returns plan text' },
   { name: 'constraints', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON, constraints: ['P keep the guard'] }, problem: 'returns plan constraints' },
-  { name: 'own comment on a later page', count: 100, plan: { blocked: false, failed: true, failed_reason: FAILED_REASON }, mutate: (state) => state.comments.push(comment(9950, POSTING_ACCOUNT)), problem: 'posting account added a comment', commentCheck: 'planner_comment' },
-  { name: 'own comment beside another account', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON }, mutate: (state) => state.comments.push(comment(9951, OTHER_ACCOUNT), comment(9952, POSTING_ACCOUNT)), problem: 'posting account added a comment', commentCheck: 'planner_comment' },
+  { name: 'own comment on a later page', count: 100, plan: { blocked: false, failed: true, failed_reason: FAILED_REASON }, mutate: (state) => state.comments.push(comment(9950, POSTING_ACCOUNT)), problem: 'posting account added or edited a comment', commentCheck: 'planner_comment' },
+  { name: 'own baseline comment edited in place', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON }, mutate: (state) => { state.comments.find((entry) => entry.id === 9000).updated_at = '2026-12-02T10:00:00Z' }, problem: 'posting account added or edited a comment', commentCheck: 'planner_comment' },
+  { name: 'own comment beside another account', plan: { blocked: false, failed: true, failed_reason: FAILED_REASON }, mutate: (state) => state.comments.push(comment(9951, OTHER_ACCOUNT), comment(9952, POSTING_ACCOUNT)), problem: 'posting account added or edited a comment', commentCheck: 'planner_comment' },
   { name: 'failed not boolean', plan: { blocked: false, plan: '1. step', constraints: [] }, problem: 'failed is not a boolean', noAfter: true },
   { name: 'ready without plan text', plan: { blocked: false, failed: false, constraints: [] }, problem: 'ready result returns no plan text', noAfter: true },
 ]
@@ -579,6 +583,8 @@ const UNVERIFIED_CASES = [
   { name: 'baseline comment removed', mutate: (state) => { state.comments.splice(5, 1) } },
   { name: 'new comment with no author', mutate: (state) => state.comments.push(comment(9960, null)) },
   { name: 'incomplete pages', mutate: (state) => { state.countSkew = 1 } },
+  { name: 'comment with no update time', mutate: (state) => { delete state.comments[4].updated_at } },
+  { name: 'edited comment with no author', mutate: (state) => { state.comments[4].user = null; state.comments[4].updated_at = '2026-12-02T10:00:00Z' } },
   { name: 'host change', mutate: (state) => { state.url = 'https://ghe.example.invalid/fixture-owner/fixture-repo' } },
 ]
 

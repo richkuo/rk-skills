@@ -1130,6 +1130,7 @@ const { readFileSync } = require('fs')
 
 const REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 const HOST = /^[A-Za-z0-9.-]+(:\d+)?$/
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
 
 function normalizeSource(text) {
   return String(text).replace(/\r\n?/g, '\n').trim()
@@ -1189,7 +1190,11 @@ function main() {
     }
     if (seen.has(comment.id)) errors.push('comment id ' + comment.id + ' occurs more than once')
     seen.add(comment.id)
-    comments.push({ id: comment.id, author_id: comment.user && positiveId(comment.user.id) ? comment.user.id : null })
+    if (typeof comment.updated_at !== 'string' || !TIME.test(comment.updated_at)) {
+      errors.push('comment id ' + comment.id + ' has no update time')
+      continue
+    }
+    comments.push({ id: comment.id, author_id: comment.user && positiveId(comment.user.id) ? comment.user.id : null, updated_at: comment.updated_at })
   }
   const countBefore = issueBefore ? issueBefore.comments : null
   const countAfter = issueAfter ? issueAfter.comments : null
@@ -1225,7 +1230,7 @@ function commentEvidencePrompt(issue) {
 2. From the repository root, run \`node <dir>/comment-evidence.cjs ${issue}\`. When \`node\` is not installed, run \`bun <dir>/comment-evidence.cjs ${issue}\` instead. Pass no \`--repo\` or \`--hostname\` value and set no \`GH_TOKEN\`, \`GH_HOST\`, or \`GH_REPO\` value: the program reads the repository of this checkout with the GitHub CLI account that is signed in now.
 3. When the program exits 0 and prints output, return status ran and its complete stdout, unchanged, as evidence_json. When neither runtime exists, the program exits non-zero, or stdout is empty, return status failed, an empty evidence_json, and failure naming the missing runtime or the exit code and the last stderr lines.
 
-The program reads GitHub through \`gh\` and prints only metadata: the host, the repository, the issue number, the signed-in account id and login, and the id and author id of each comment on issue #${issue}. It prints no comment text and no credential. Never run any other command that reads issue #${issue} or its comments; never comment, edit, or label anything; and never change any file in the repository. Do not retry a failed run.
+The program reads GitHub through \`gh\` and prints only metadata: the host, the repository, the issue number, the signed-in account id and login, and the id, author id, and update time of each comment on issue #${issue}. It prints no comment text and no credential. Never run any other command that reads issue #${issue} or its comments; never comment, edit, or label anything; and never change any file in the repository. Do not retry a failed run.
 
 ----- BEGIN EVIDENCE SCRIPT -----
 ${COMMENT_EVIDENCE_SCRIPT}
@@ -1268,6 +1273,7 @@ function readCommentEvidence(issue, when, result) {
   for (const comment of evidence.comments) {
     if (!comment || !Number.isSafeInteger(comment.id) || comment.id <= 0) return { reason: `the ${when}-plan comment evidence lists a comment with no numeric id` }
     if (comment.author_id !== null && (!Number.isSafeInteger(comment.author_id) || comment.author_id <= 0)) return { reason: `the ${when}-plan comment evidence lists comment ${comment.id} with a malformed author id` }
+    if (typeof comment.updated_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(comment.updated_at)) return { reason: `the ${when}-plan comment evidence lists comment ${comment.id} with no update time` }
     if (ids.has(comment.id)) return { reason: `the ${when}-plan comment evidence lists comment ${comment.id} more than once` }
     ids.add(comment.id)
   }
@@ -1283,7 +1289,7 @@ function compareCommentEvidence(before, after) {
     return { status: 'unverified', detail: `the two comment reads name different targets (${base.host}/${base.repo}#${base.issue} and ${next.host}/${next.repo}#${next.issue})` }
   }
   if (base.account.id !== next.account.id) {
-    return { status: 'unverified', detail: `the signed-in account changed from id ${base.account.id} to id ${next.account.id} between the two comment reads, so a new comment cannot be attributed` }
+    return { status: 'unverified', detail: `the signed-in account changed from id ${base.account.id} to id ${next.account.id} between the two comment reads, so a new or edited comment cannot be attributed` }
   }
   const baseIds = new Set(base.comments.map((comment) => comment.id))
   const nextIds = new Set(next.comments.map((comment) => comment.id))
@@ -1291,6 +1297,12 @@ function compareCommentEvidence(before, after) {
   const own = added.filter((comment) => comment.author_id === base.account.id)
   if (own.length) {
     return { status: 'planner_comment', detail: `comment ${own.map((comment) => comment.id).join(', ')} by the posting account id ${base.account.id} appeared during planning` }
+  }
+  const baseTimes = new Map(base.comments.map((comment) => [comment.id, comment]))
+  const edited = next.comments.filter((comment) => baseTimes.has(comment.id) && baseTimes.get(comment.id).updated_at !== comment.updated_at)
+  const ownEdited = edited.filter((comment) => comment.author_id === base.account.id || baseTimes.get(comment.id).author_id === base.account.id)
+  if (ownEdited.length) {
+    return { status: 'planner_comment', detail: `comment ${ownEdited.map((comment) => comment.id).join(', ')} by the posting account id ${base.account.id} was edited during planning` }
   }
   const removed = base.comments.filter((comment) => !nextIds.has(comment.id))
   if (removed.length) {
@@ -1300,8 +1312,12 @@ function compareCommentEvidence(before, after) {
   if (anonymous.length) {
     return { status: 'unverified', detail: `new comment ${anonymous.map((comment) => comment.id).join(', ')} has no author id, so it cannot be attributed` }
   }
-  const others = added.length
-  return { status: 'clean', detail: `no new comment from the posting account id ${base.account.id}${others ? `; ${others} new comment${others === 1 ? '' : 's'} by other accounts do not affect the result` : ''}` }
+  const unknownEdited = edited.filter((comment) => comment.author_id === null || baseTimes.get(comment.id).author_id === null)
+  if (unknownEdited.length) {
+    return { status: 'unverified', detail: `edited comment ${unknownEdited.map((comment) => comment.id).join(', ')} has no author id, so it cannot be attributed` }
+  }
+  const others = added.length + edited.length
+  return { status: 'clean', detail: `no new or edited comment from the posting account id ${base.account.id}${others ? `; ${others} new or edited comment${others === 1 ? '' : 's'} by other accounts do not affect the result` : ''}` }
 }
 
 function hasContent(value) {
@@ -1436,7 +1452,7 @@ Fetch the issue in one call (\`gh issue view ${issue} --json title,body,comments
 
 Classify the plan before you post anything. There are three outcomes:
 - Blocked: issue #${issue} itself cannot be built yet, because an acceptance criterion rests on an unresolved dependency or an open product decision, or the issue requires a mechanism that does not exist. A blocked plan never uses the ready heading: post it under the heading line \`## Blocked plan (${planModelName})\`, name the blocker first, and state that it is not ready to build and no builder may adopt it, with the same \`Issue read at:\` line and footer as a ready plan. The pipeline then skips the build.
-- Failed: issue #${issue} has no blocker, but your own approach rests on a false assumption that you cannot correct (a planner error). Post nothing: no ready plan, no blocked plan, and no other comment, because a posted blocked plan stops every later build of this issue. Return failed true with failed_reason naming the false assumption in your own words, blocked false, and no plan text and no constraints. The pipeline then skips the build. It also compares the issue's comment IDs before and after your run, so a failed result after a comment from your account is invalid.
+- Failed: issue #${issue} has no blocker, but your own approach rests on a false assumption that you cannot correct (a planner error). Post nothing: no ready plan, no blocked plan, and no other comment, because a posted blocked plan stops every later build of this issue. Return failed true with failed_reason naming the false assumption in your own words, blocked false, and no plan text and no constraints. The pipeline then skips the build. It also compares the ID and the update time of each comment on the issue before and after your run, so a failed result after a new or edited comment from your account is invalid.
 - Ready: every other plan. Post it as the next paragraph says.
 Read the issue and post with \`gh\` from the repository root, against the repository of this checkout: pass no \`--repo\` or \`--hostname\` flag, set no \`GH_TOKEN\`, \`GH_HOST\`, or \`GH_REPO\` value, and run no \`gh auth\` command that changes the account, so the pipeline's comment check reads the same repository and account that you use.
 
@@ -2117,7 +2133,7 @@ async function executeTrack(trackIndex) {
         const reportedFailure = plan.failed === true
         const commentsAfter = reportedFailure ? await collectCommentEvidence(issue, 'after') : null
         const commentCheck = reportedFailure ? compareCommentEvidence(commentsBefore, commentsAfter) : null
-        if (commentCheck?.status === 'planner_comment') planProblems.push('the posting account added a comment to the issue during planning')
+        if (commentCheck?.status === 'planner_comment') planProblems.push('the posting account added or edited a comment on the issue during planning')
         const planStatus = planProblems.length ? 'plan_invalid' : commentCheck.status === 'clean' ? 'plan_failed' : 'plan_verification_failed'
         const failedReason = typeof plan.failed_reason === 'string' && plan.failed_reason.trim() ? plan.failed_reason : null
         blocker = planStatus === 'plan_failed'
