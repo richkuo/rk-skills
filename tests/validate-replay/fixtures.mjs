@@ -69,6 +69,14 @@ function validateExpected(id, expected) {
     ids.add(finding.id)
     if (!FINDING_STATUSES[finding.section]?.has(finding.status)) problems.push(`finding ${finding.id} has section ${JSON.stringify(finding.section)} and status ${JSON.stringify(finding.status)}`)
     if (!Array.isArray(finding.selectors)) problems.push(`finding ${finding.id} has no selector list`)
+    for (const key of ['exclude', 'prefer']) if (finding[key] !== undefined && !Array.isArray(finding[key])) problems.push(`finding ${finding.id} has ${key === 'exclude' ? 'an exclude' : 'a prefer'} that is not a list`)
+    for (const selector of [...(Array.isArray(finding.selectors) ? finding.selectors : []), ...(Array.isArray(finding.exclude) ? finding.exclude : []), ...(Array.isArray(finding.prefer) ? finding.prefer : [])]) {
+      try {
+        new RegExp(selector, 'i')
+      } catch {
+        problems.push(`finding ${finding.id} selector ${JSON.stringify(selector)} is not a regular expression`)
+      }
+    }
     if (typeof finding.basis !== 'string') problems.push(`finding ${finding.id} has no basis`)
   }
   if (problems.length) throw new ReplayError('fixture', `fixture ${id} expected.json: ${problems.join('; ')}`)

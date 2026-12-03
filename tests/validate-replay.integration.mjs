@@ -94,12 +94,12 @@ const BLOCKED = () => `Claims:
 const SHARED_STATE = (variant) => `Claims:
 - Verified each cycle requests the same quote again and again — each worker fetches every symbol (src/worker.js:7), and src/quotes.js:2 has no cache
 Architecture:
-- Infeasible a module-level quoteStore Map in src/worker.js lives in one worker heap (src/orchestrator.js:10)
-- Optimal: fetch each quote once per cycle in the orchestrator and pass the full quote set to every worker.
+- Infeasible a module-level quoteStore Map in src/worker.js lives in one worker heap${variant === 'both' ? ", so a quote miss in one worker cannot read a peer worker's fetch" : ''} (src/orchestrator.js:10)
+${variant === 'overlap' || variant === 'both' ? '- Underspecified the worker store has no failure policy for a 429 or a timeout from the quote service\n' : ''}- Optimal: fetch each quote once per cycle in the orchestrator and pass the full quote set to every worker.
 Proposal:
 - Goal: Each cycle fetches each quote once.
-- Contradicts the store is registered when the module loads at startup and cleared at the end of each cycle
-Axes:
+- Contradicts the store is registered when the module loads at startup and cleared at the end of each cycle${variant === 'both' ? ', and a fetch error at startup leaves it empty' : ''}
+${variant === 'overlap' || variant === 'both' ? '- Gaps no failure policy when the quote load fails during a cycle\n' : ''}Axes:
 - Scope 2 — orchestrator, worker, test
 - Coupling 4 — process boundary
 - Risk 2 — runtime behavior
@@ -347,6 +347,30 @@ section = 'claim lines that share words'
   const c = await replay('consequence', ['--old', 'base', '--new-dir', only, '--runs', '1', '--case', 'close-invalid', '--cli', stub, '--timeout', '120'])
   const [single] = samplesOf(c.report, 'close-invalid', 'new')
   check(c.status === 0 && single?.status === 'valid' && single?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: the only claim line states the claim with its consequence and still resolves (${failureText(single)} ${JSON.stringify(single?.verdict?.claims)})`)
+}
+
+section = 'finding lines that share words'
+{
+  const dir = newDir('finding-overlap', ['overlap:shared-state'], 'A')
+  const r = await replay('finding-overlap', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
+  const [overlap] = samplesOf(r.report, 'shared-state', 'new')
+  check(r.status === 0 && overlap?.status === 'valid' && overlap?.verdict?.findings?.architecture === 'Infeasible' && overlap?.verdict?.findings?.consistency === 'Contradicts', `shared-state: a separate failure-policy line in each section is excluded and leaves Infeasible and Contradicts (exit ${r.status}; ${failureText(overlap)} ${JSON.stringify(overlap?.verdict?.findings)})`)
+  const pair = newDir('finding-both', ['both:shared-state'], 'A')
+  const b = await replay('finding-both', ['--old', 'base', '--new-dir', pair, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
+  const [both] = samplesOf(b.report, 'shared-state', 'new')
+  check(b.status === 0 && both?.status === 'valid' && both?.verdict?.findings?.architecture === 'Infeasible' && both?.verdict?.findings?.consistency === 'Contradicts', `shared-state: two finding lines with the excluded words resolve to the line that cites the planted evidence (exit ${b.status}; ${failureText(both)} ${JSON.stringify(both?.verdict?.findings)})`)
+  const copy = join(scratch, 'finding-lists')
+  cpSync(join(root, 'tests/validate-replay.eval.mjs'), join(copy, 'tests/validate-replay.eval.mjs'))
+  cpSync(join(root, 'tests/validate-replay'), join(copy, 'tests/validate-replay'), { recursive: true })
+  cpSync(join(root, 'tests/fixtures/validate-replay/shared-state'), join(copy, 'tests/fixtures/validate-replay/shared-state'), { recursive: true })
+  const expectedPath = join(copy, 'tests/fixtures/validate-replay/shared-state/expected.json')
+  const expected = JSON.parse(readFileSync(expectedPath, 'utf8'))
+  expected.expect.findings[0].exclude = 'failure'
+  expected.expect.findings[1].prefer = ['lifetime(']
+  writeFileSync(expectedPath, `${JSON.stringify(expected, null, 2)}\n`)
+  const bad = sh('bun', [join(copy, 'tests/validate-replay.eval.mjs'), '--repo', history, '--old', 'base', '--new', 'base', '--runs', '1', '--cli', stub], { cwd: copy, env: baseEnv() })
+  check(bad.status === 1 && /fixture failure: fixture shared-state expected\.json: .*finding architecture has an exclude that is not a list/.test(bad.stdout), `a finding exclude that is not a list is refused before launch (exit ${bad.status}: ${bad.stdout.trim().slice(0, 400)})`)
+  check(/finding consistency selector "lifetime\(" is not a regular expression/.test(bad.stdout), `a finding prefer with an invalid pattern is refused before launch (${bad.stdout.trim().slice(0, 400)})`)
 }
 
 section = 'timeout and CLI status'
