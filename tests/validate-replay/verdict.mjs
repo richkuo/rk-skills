@@ -110,6 +110,40 @@ function parseUpdate(line) {
   return { fields, missing }
 }
 
+const CAPABILITY_TABLE = [0, 0, 1, 2, 3]
+const GRADE_LABELS = { scope: 'Scope', coupling: 'Coupling', risk: 'Risk', uncertainty: 'Uncertainty', verification: 'Verification' }
+
+function titleScore(title) {
+  const match = String(title ?? '').match(/^\s*\[C(\d+)\]/)
+  return match ? Number(match[1]) : undefined
+}
+
+function scoreFromGrades(grades, title) {
+  const capability = Math.max(CAPABILITY_TABLE[Math.max(grades.risk, grades.uncertainty)], grades.coupling >= 3 ? 2 : 0)
+  const volume = (grades.scope + grades.coupling + grades.verification) * 2
+  const score = 25 * capability + volume
+  const floor = titleScore(title)
+  const plan = score >= 75 || (floor !== undefined && floor >= 75) ? 'yes' : 'no'
+  return { capability, volume, score, plan }
+}
+
+function arithmeticErrors(fields, title) {
+  if (!AXES.every((axis) => Number.isInteger(fields[axis]))) return []
+  const outside = AXES.filter((axis) => fields[axis] < 0 || fields[axis] > 4)
+  if (outside.length) return outside.map((axis) => `the update verdict writes ${GRADE_LABELS[axis]} ${fields[axis]}; each grade is an integer from 0 to 4, so the score cannot be recomputed`)
+  const recomputed = scoreFromGrades(fields, title)
+  const grades = `Scope ${fields.scope}, Coupling ${fields.coupling}, Risk ${fields.risk}, Uncertainty ${fields.uncertainty}, Verification ${fields.verification}`
+  const errors = []
+  for (const [field, label] of [['capability', 'Capability'], ['volume', 'Volume'], ['score', 'score']]) {
+    if (fields[field] !== undefined && fields[field] !== recomputed[field]) errors.push(`the update verdict writes ${label} ${fields[field]}; its grades (${grades}) give ${label} ${recomputed[field]}`)
+  }
+  if (fields.plan !== undefined && fields.plan !== recomputed.plan) {
+    const floor = titleScore(title)
+    errors.push(`the update verdict writes plan: ${fields.plan}; its grades give score ${recomputed.score}${floor === undefined ? ' and the issue title has no score' : ` and the issue title score is ${floor}`}, so the plan signal is ${recomputed.plan}`)
+  }
+  return errors
+}
+
 function statusOf(lines, selectors, pattern, exclude = [], prefer = []) {
   const regexes = selectors.map((selector) => new RegExp(selector, 'i'))
   const excluded = exclude.map((selector) => new RegExp(selector, 'i'))
@@ -128,7 +162,7 @@ function statusOf(lines, selectors, pattern, exclude = [], prefer = []) {
   return { matched: chosen.length, statuses: [...new Set(chosen.map((hit) => hit.status))] }
 }
 
-export function parseVerdict(text, number, expect) {
+export function parseVerdict(text, number, expect, title) {
   const stripped = text.replace(/^```[a-z]*\s*$/gim, '')
   const lines = stripped.split('\n')
   const verdictLines = lines.filter((line) => VERDICT_LINE.test(line))
@@ -150,11 +184,13 @@ export function parseVerdict(text, number, expect) {
   }
   const line = distinct[0]
   const verdict = { fields: {} }
+  const arithmetic = []
   if (/Update issue description\?/i.test(line)) {
     verdict.form = 'update'
     const { fields, missing } = parseUpdate(line)
     verdict.fields = fields
     for (const field of missing) errors.push(`the update verdict has no ${field}`)
+    arithmetic.push(...arithmeticErrors(fields, title))
   } else if (/Close issue\?/i.test(line)) {
     verdict.form = 'close'
     const outcome = line.match(/Close issue\?\s*\**\s*Yes\s*\**\s*[—–-]+\s*\**\s*(Completed|Invalid)\b/i)
@@ -180,7 +216,8 @@ export function parseVerdict(text, number, expect) {
     else if (statuses.length > 1) errors.push(`the named finding ${finding.id} has conflicting statuses ${statuses.join(', ')}`)
     else verdict.findings[finding.id] = statuses[0]
   }
-  if (errors.length) return { errors, kind: 'malformed verdict', verdict }
+  if (errors.length) return { errors: [...errors, ...arithmetic], kind: 'malformed verdict', verdict }
+  if (arithmetic.length) return { errors: arithmetic, kind: 'score arithmetic', verdict }
   return { verdict, errors: [] }
 }
 

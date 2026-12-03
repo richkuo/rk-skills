@@ -105,6 +105,7 @@ export function loadCases(dir, only = []) {
       id,
       repo: `replay-fixtures/${id}`,
       number: issue.number,
+      title: issue.title,
       source: join(base, 'repo'),
       issueOutput,
       timelineOutput,

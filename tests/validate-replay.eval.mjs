@@ -248,7 +248,7 @@ function judge(sample, testCase) {
     return finish(sample)
   }
   for (const denial of envelope.permission_denials) sample.failures.push({ kind: 'policy', message: `the CLI refused a tool call: ${JSON.stringify(denial).slice(0, 300)}` })
-  const parsedVerdict = parseVerdict(envelope.result, testCase.number, testCase.expected.expect)
+  const parsedVerdict = parseVerdict(envelope.result, testCase.number, testCase.expected.expect, testCase.title)
   if (parsedVerdict.errors.length) {
     sample.failures.push({ kind: 'parse', message: `${parsedVerdict.kind}: ${parsedVerdict.errors.join('; ')}` })
     sample.verdict = parsedVerdict.verdict ?? null

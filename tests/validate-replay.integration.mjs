@@ -47,13 +47,13 @@ Axes:
 - Risk 2 — existing output changes
 - Uncertainty 0 — the criteria settle the text
 - Verification 1 — test/format.test.js covers the helper
-**#21: Update issue description? ${decision}** · Complexity: 31/100 — Capability 1 (Risk 2, Uncertainty 0 — output change); Volume 6 (Scope 1, Coupling 1, Verification 1) · plan: no · Scope: OK
+**#21: Update issue description? ${decision}** · Complexity: 31/100 — Capability 1 (Risk 2, Uncertainty 0 — output change); Volume 6 (Scope 1, Coupling 1, Verification 1) · plan: ${variant === 'title-floor' ? 'yes' : 'no'} · Scope: OK
 - Remove the EUR step from the Approach.
 → Recommend "update issue" to apply the edits above; or "work on issue" to build as-is.`
 }
 
 const UPDATE_NO = (variant) => {
-  const risk = variant === 'shared-miss' ? 1 : 0
+  const risk = variant === 'grade-out-of-range' ? 5 : variant === 'shared-miss' ? 1 : 0
   const verdict = `**#22: Update issue description? No** · Complexity: 0/100 — Capability 0 (Risk ${risk}, Uncertainty 0 — documentation only); Volume 0 (Scope 0, Coupling 0, Verification 0) · plan: no · Scope: OK`
   const conflict = variant === 'conflict' ? `\n**#22: Update issue description? Yes** · Complexity: 4/100 — Capability 0 (Risk 0, Uncertainty 0 — documentation only); Volume 2 (Scope 1, Coupling 0, Verification 0) · plan: no · Scope: OK` : ''
   return `Claims:
@@ -105,7 +105,7 @@ ${variant === 'overlap' || variant === 'both' ? '- Gaps no failure policy when t
 - Risk 2 — runtime behavior
 - Uncertainty 3 — architecture gap with an Optimal
 - Verification 3 — subprocess test
-**#27: Update issue description? Yes** · Complexity: 68/100 — Capability 2 (Risk 2, Uncertainty 3 — architecture gap); Volume 18 (Scope 2, Coupling 4, Verification 3)${variant === 'missing-field' ? '' : ' · plan: no'} · Scope: OK
+**#27: Update issue description? Yes** · Complexity: ${variant === 'wrong-score' ? 93 : 68}/100 — Capability ${variant === 'wrong-score' ? 3 : 2} (Risk 2, Uncertainty 3 — architecture gap); Volume 18 (Scope 2, Coupling 4, Verification 3)${variant === 'missing-field' ? '' : variant === 'wrong-score' ? ' · plan: yes' : ' · plan: no'} · Scope: OK
 - Rewrite the Approach around the orchestrator.
 → Recommend "update issue" to apply the edits above; or "work on issue" to build as-is.`
 
@@ -117,7 +117,7 @@ const VERDICTS = {
   blocked: BLOCKED,
   'shared-state': SHARED_STATE,
 }
-const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence', 'both']
+const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence', 'both', 'wrong-score', 'title-floor', 'grade-out-of-range']
 
 function stubScript() {
   const lines = ['verdict_text() {', '  case "$1/$2" in']
@@ -155,6 +155,7 @@ function commitHistory(tag, routingMark, modes) {
 const routingA = commitHistory('base', 'A', [])
 commitHistory('shared', 'A', ['shared-miss:update-no'])
 const routingB = commitHistory('regress', 'B', ['shared-miss:update-no', 'miss-refutation:update-refuted@2'])
+commitHistory('title-floor', 'A', ['title-floor:update-refuted'])
 git(history, 'checkout', '-q', 'base')
 
 function newDir(name, modes, routingMark) {
@@ -171,9 +172,9 @@ function baseEnv(extra = {}) {
   return { ...env, ...extra }
 }
 
-async function replay(name, args, { env = {}, onStderr } = {}) {
+async function replay(name, args, { env = {}, onStderr, entrypoint = EVAL } = {}) {
   const json = join(scratch, `${name}.json`)
-  const proc = Bun.spawn(['bun', EVAL, '--repo', history, '--json', json, ...args], { cwd: root, env: baseEnv(env), stdout: 'pipe', stderr: 'pipe' })
+  const proc = Bun.spawn(['bun', entrypoint, '--repo', history, '--json', json, ...args], { cwd: root, env: baseEnv(env), stdout: 'pipe', stderr: 'pipe' })
   const stdout = new Response(proc.stdout).text()
   let stderr = ''
   const reader = proc.stderr.getReader()
@@ -326,6 +327,55 @@ section = 'malformed results'
     check(oldSample?.status === 'valid', `${id}: the old side stays valid`)
     check(new RegExp(`FAILURE ${id} new run 1`).test(r.stdout), `${id}: the text report lists the failure`)
   }
+}
+
+section = 'score arithmetic'
+{
+  const dir = newDir('wrong-score', ['wrong-score:shared-state'], 'A')
+  const r = await replay('wrong-score', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
+  check(r.status === 1, `a score that its grades do not give exits nonzero (exit ${r.status})`)
+  const [wrong] = samplesOf(r.report, 'shared-state', 'new')
+  const [right] = samplesOf(r.report, 'shared-state', 'old')
+  const text = failureText(wrong)
+  check(wrong?.status === 'failure' && /^\[parse\] score arithmetic: /.test(text), `the wrong score fails the sample through the parse failure path (${text})`)
+  check(/writes Capability 3; its grades \(Scope 2, Coupling 4, Risk 2, Uncertainty 3, Verification 3\) give Capability 2/.test(text), `the failure names the Capability mismatch (${text})`)
+  check(/writes score 93; its grades \(Scope 2, Coupling 4, Risk 2, Uncertainty 3, Verification 3\) give score 68/.test(text), `the failure names the score mismatch (${text})`)
+  check(/writes plan: yes; its grades give score 68 and the issue title score is 37, so the plan signal is no/.test(text), `the failure names the plan mismatch (${text})`)
+  check(!/Volume/.test(text), `a Volume that follows from the grades is not reported (${text})`)
+  check(/FAILURE shared-state new run 1 \[parse\]: score arithmetic: .*Capability 3/.test(r.stdout), `the text report lists the failure (${r.stdout.slice(-1500)})`)
+  check(right?.status === 'valid' && right?.verdict?.fields?.score === 68 && right?.verdict?.fields?.capability === 2, `the 68 verdict stays valid (${failureText(right)})`)
+  check(r.report?.summary.failures === 1, `only the wrong sample fails (${JSON.stringify(r.report?.failures)})`)
+}
+
+section = 'title floor and grade range'
+{
+  const copy = join(scratch, 'arithmetic-fixtures')
+  cpSync(EVAL, join(copy, 'tests/validate-replay.eval.mjs'))
+  cpSync(join(root, 'tests/validate-replay'), join(copy, 'tests/validate-replay'), { recursive: true })
+  mkdirSync(join(copy, 'skills/fable-dispatch'), { recursive: true })
+  cpSync(join(root, 'skills/fable-dispatch/shim.md'), join(copy, 'skills/fable-dispatch/shim.md'))
+  for (const id of ['update-refuted', 'update-no']) {
+    cpSync(join(root, 'tests/fixtures/validate-replay', id), join(copy, 'tests/fixtures/validate-replay', id), { recursive: true })
+  }
+  const issuePath = join(copy, 'tests/fixtures/validate-replay/update-refuted/issue.json')
+  const issue = JSON.parse(readFileSync(issuePath, 'utf8'))
+  issue.title = issue.title.replace(/^\[C31\]/, '[C75]')
+  writeFileSync(issuePath, JSON.stringify(issue))
+  const expectedPath = join(copy, 'tests/fixtures/validate-replay/update-refuted/expected.json')
+  const expected = JSON.parse(readFileSync(expectedPath, 'utf8'))
+  expected.expect.plan = 'yes'
+  writeFileSync(expectedPath, JSON.stringify(expected))
+
+  const dir = newDir('arithmetic-edges', ['grade-out-of-range:update-no'], 'A')
+  const r = await replay('arithmetic-edges', ['--old', 'title-floor', '--new-dir', dir, '--runs', '1', '--cli', stub, '--timeout', '120'], {
+    entrypoint: join(copy, 'tests/validate-replay.eval.mjs'),
+  })
+  const [floor] = samplesOf(r.report, 'update-refuted', 'old')
+  const [belowFloor] = samplesOf(r.report, 'update-refuted', 'new')
+  const [invalidGrade] = samplesOf(r.report, 'update-no', 'new')
+  check(floor?.status === 'valid' && floor.verdict?.fields?.score === 31 && floor.verdict?.fields?.plan === 'yes', `a title score of 75 permits plan yes with a verdict score of 31 (${failureText(floor)})`)
+  check(/\[parse\] score arithmetic: .*writes plan: no; its grades give score 31 and the issue title score is 75, so the plan signal is yes/.test(failureText(belowFloor)), `the same verdict with plan no fails arithmetic (${failureText(belowFloor)})`)
+  check(invalidGrade?.status === 'failure' && /\[parse\] score arithmetic: .*writes Risk 5; each grade is an integer from 0 to 4/.test(failureText(invalidGrade)), `Risk 5 fails with a grade range diagnostic (${failureText(invalidGrade)})`)
 }
 
 section = 'claim lines that share words'

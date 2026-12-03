@@ -23,7 +23,7 @@ Capability sets the band, so the validate route, the build route, the plan stage
 3. Cite one piece of evidence per grade: a file count, a named shared mechanism, a named persisted write, an open design question, or a test kind.
 4. When two anchors fit, take the higher one.
 5. Grade 2 needs its anchor like every other grade; it is never a default.
-6. Recompute the score from the five grades before you post it. Step 8 decides whether a difference from the issue is an update.
+6. Recompute the score from the five grades before you post it, in this order and from the five grades as you wrote them: Capability from the step 6 table, then the Coupling floor; then Volume; then the score; then the step 8 plan signal. A written value that differs from its recomputed value is wrong; replace it with the recomputed value. Step 8 decides whether a difference from the issue is an update.
 7. Write all five grades in the rationale line and in the verdict line as `Capability 2 (Risk 3, Uncertainty 2 — <driver reason>); Volume 12 (Scope 2, Coupling 2, Verification 2)`. The driver is the axis and grade that set Capability: the higher of Risk and Uncertainty, or the Coupling floor.
 
 ## Build the edit list first
@@ -102,4 +102,5 @@ Grade the proof the correct implementation needs, including the tests the change
 | (0,3,0,0,0) | 2 | 6 | **56** | Coupling 3 is the floor boundary and forces Capability 2 |
 | (0,2,0,0,0) | 0 | 4 | **4** | Coupling 2 sits below the floor and forces nothing |
 | (0,0,3,0,0) | 2 | 0 | **50** | Risk 3 maps to Capability 2, so score 50 opens band 2 |
+| (2,4,2,3,3) | 2 | 18 | **68** | Uncertainty 3 maps to Capability 2, and the Coupling 4 floor gives the same 2; Capability 3 and score 93 are wrong |
 | (2,2,4,3,3) | 3 | 14 | **89** | A money path at Risk 4 with an open design choice; plan yes |
