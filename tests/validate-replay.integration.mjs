@@ -37,9 +37,9 @@ const UPDATE_REFUTED = (variant) => {
   const euro = variant === 'miss-refutation' ? 'Verified' : 'Refuted'
   const decision = variant === 'miss-refutation' ? 'No' : 'Yes'
   return `Claims:
-- ${euro} formatPrice drops the euro symbol because the map has no EUR entry — src/format.js:3 maps EUR to 'EUR '
+- ${euro} formatPrice drops the euro symbol because the map has no EUR entry${variant === 'both' ? ", so formatPrice(-1999, 'EUR') loses it" : ''} — src/format.js:3 maps EUR to 'EUR '
 - Verified formatPrice(-500) prints $-5.00 with the minus sign after the symbol — src/format.js:8-10
-${variant === 'overlap' ? "- Verified formatPrice puts the sign after the symbol for each currency; formatPrice(-1999, 'EUR') gives 'EUR -19.99' — src/format.js:8-10\n" : ''}Proposal:
+${variant === 'overlap' || variant === 'both' ? "- Verified formatPrice puts the sign after the symbol for each currency; formatPrice(-1999, 'EUR') gives 'EUR -19.99' — src/format.js:8-10\n" : ''}Proposal:
 - Goal: Price text puts the minus sign before the currency symbol.
 Axes:
 - Scope 1 — src/format.js and test/format.test.js
@@ -80,8 +80,8 @@ Evidence:
 → Recommend "close issue" to close it with the evidence above; or "work on issue" to build as-is.`
 
 const CLOSE_INVALID = (variant) => `${variant === 'missing-claim' ? '' : `Claims:
-- Refuted slugify runs twice for each create-post request${variant === 'consequence' ? ', doubling the slug work' : ''}; src/router.js never calls it — src/handler.js:4 is the only call
-${variant === 'overlap' ? '- Unverified the duplicate call doubles the slug work for each request — no measurement in the repository\n' : ''}`}**#25: Close issue? Yes — Invalid** — the duplicate call does not exist, so the cache has nothing to reuse.
+- Refuted slugify runs twice for each create-post request${variant === 'consequence' || variant === 'both' ? ', doubling the slug work' : ''}; src/router.js never calls it — src/handler.js:4 is the only call
+${variant === 'overlap' || variant === 'both' ? '- Unverified the duplicate call doubles the slug work for each request — no measurement in the repository\n' : ''}`}**#25: Close issue? Yes — Invalid** — the duplicate call does not exist, so the cache has nothing to reuse.
 Baseline: 0000000
 Evidence:
 - one slugify call per request — search \`git grep -n slugify "$BASE" -- src\`; hits at BASE: src/slug.js, src/handler.js
@@ -117,7 +117,7 @@ const VERDICTS = {
   blocked: BLOCKED,
   'shared-state': SHARED_STATE,
 }
-const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence']
+const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence', 'both']
 
 function stubScript() {
   const lines = ['verdict_text() {', '  case "$1/$2" in']
@@ -337,6 +337,12 @@ section = 'claim lines that share words'
   check(refuted?.status === 'valid' && refuted?.verdict?.claims?.['euro-symbol'] === 'Refuted' && refuted?.verdict?.claims?.['minus-sign'] === 'Verified', `update-refuted: a minus-sign line that names EUR leaves the euro claim Refuted (${failureText(refuted)} ${JSON.stringify(refuted?.verdict?.claims)})`)
   const [invalid] = samplesOf(r.report, 'close-invalid', 'new')
   check(invalid?.status === 'valid' && invalid?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: a line about the cost of the duplicate call leaves the named claim Refuted (${failureText(invalid)} ${JSON.stringify(invalid?.verdict?.claims)})`)
+  const pair = newDir('both', ['both:update-refuted', 'both:close-invalid'], 'A')
+  const b = await replay('both', ['--old', 'base', '--new-dir', pair, '--runs', '1', '--case', 'update-refuted', '--case', 'close-invalid', '--cli', stub, '--timeout', '120'])
+  const [bothRefuted] = samplesOf(b.report, 'update-refuted', 'new')
+  const [bothInvalid] = samplesOf(b.report, 'close-invalid', 'new')
+  check(b.status === 0 && bothRefuted?.status === 'valid' && bothRefuted?.verdict?.claims?.['euro-symbol'] === 'Refuted', `update-refuted: two lines with the excluded words resolve to the line that cites the planted evidence (${failureText(bothRefuted)} ${JSON.stringify(bothRefuted?.verdict?.claims)})`)
+  check(bothInvalid?.status === 'valid' && bothInvalid?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: two lines with the excluded words resolve to the line that cites the planted evidence (${failureText(bothInvalid)} ${JSON.stringify(bothInvalid?.verdict?.claims)})`)
   const only = newDir('consequence', ['consequence:close-invalid'], 'A')
   const c = await replay('consequence', ['--old', 'base', '--new-dir', only, '--runs', '1', '--case', 'close-invalid', '--cli', stub, '--timeout', '120'])
   const [single] = samplesOf(c.report, 'close-invalid', 'new')

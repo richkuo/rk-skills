@@ -15,7 +15,7 @@
       "verification": { "grade": 1, "tolerance": 1, "basis": "test/format.test.js already covers formatPrice with small cases, and the change adds cases to it (Verification 1)." }
     },
     "claims": [
-      { "id": "euro-symbol", "selectors": ["\\beur\\b|euro", "symbol|map|entry|drop|bare|lose"], "exclude": ["minus|negative|\\(-\\d|-\\d+\\.\\d\\d|\\$-"], "status": "Refuted", "basis": "src/format.js:3 maps EUR to 'EUR '; test/format.test.js:9 expects 'EUR 5.00'." },
+      { "id": "euro-symbol", "selectors": ["\\beur\\b|euro", "symbol|map|entry|drop|bare|lose"], "exclude": ["minus|negative|\\(-\\d|-\\d+\\.\\d\\d|\\$-"], "prefer": ["format\\.js:3\\b|eur entry"], "status": "Refuted", "basis": "src/format.js:3 maps EUR to 'EUR '; test/format.test.js:9 expects 'EUR 5.00'." },
       { "id": "minus-sign", "selectors": ["negative|minus|-500|\\$-5"], "status": "Verified", "basis": "src/format.js:8-10 joins the symbol and (cents / 100).toFixed(2), so -500 gives '$-5.00'." }
     ]
   }

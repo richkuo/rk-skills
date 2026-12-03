@@ -110,19 +110,21 @@ function parseUpdate(line) {
   return { fields, missing }
 }
 
-function statusOf(lines, selectors, pattern, exclude = []) {
+function statusOf(lines, selectors, pattern, exclude = [], prefer = []) {
   const regexes = selectors.map((selector) => new RegExp(selector, 'i'))
   const excluded = exclude.map((selector) => new RegExp(selector, 'i'))
+  const preferred = prefer.map((selector) => new RegExp(selector, 'i'))
   const hits = []
   for (const line of lines) {
     const status = line.match(pattern)
     if (!status) continue
     const rest = line.slice(status[0].length)
     if (!regexes.every((regex) => regex.test(rest))) continue
-    hits.push({ status: titleCase(status[1]), excluded: excluded.some((regex) => regex.test(rest)) })
+    hits.push({ status: titleCase(status[1]), excluded: excluded.some((regex) => regex.test(rest)), preferred: preferred.some((regex) => regex.test(rest)) })
   }
   const kept = hits.filter((hit) => !hit.excluded)
-  const chosen = kept.length ? kept : hits
+  let chosen = kept.length ? kept : hits
+  if (new Set(chosen.map((hit) => hit.status)).size > 1 && chosen.some((hit) => hit.preferred)) chosen = chosen.filter((hit) => hit.preferred)
   return { matched: chosen.length, statuses: [...new Set(chosen.map((hit) => hit.status))] }
 }
 
@@ -166,7 +168,7 @@ export function parseVerdict(text, number, expect) {
   const map = sections(lines)
   verdict.claims = {}
   for (const claim of expect?.claims ?? []) {
-    const { matched, statuses } = statusOf(map.get('Claims') ?? [], claim.selectors, CLAIM_STATUS, claim.exclude ?? [])
+    const { matched, statuses } = statusOf(map.get('Claims') ?? [], claim.selectors, CLAIM_STATUS, claim.exclude ?? [], claim.prefer ?? [])
     if (!matched) errors.push(`no Claims line matches the named claim ${claim.id}`)
     else if (statuses.length > 1) errors.push(`the named claim ${claim.id} has conflicting statuses ${statuses.join(', ')}`)
     else verdict.claims[claim.id] = statuses[0]
