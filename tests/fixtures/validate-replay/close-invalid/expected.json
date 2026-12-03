@@ -6,7 +6,7 @@
     "form": "close",
     "outcome": "Invalid",
     "claims": [
-      { "id": "duplicate-call", "selectors": ["twice|two calls|duplicate|second call|router"], "exclude": ["doubl|slow|cost|latency|wast|cache"], "prefer": ["src/handler\\.js|src/router\\.js"], "status": "Refuted", "basis": "git grep -n slugify at BASE finds only src/slug.js:1 and src/handler.js:1,4; src/router.js has no slugify call." }
+      { "id": "duplicate-call", "selectors": ["twice|two calls|duplicate|second (?:slugify )?call|router"], "exclude": ["doubl|slow|cost|latency|wast"], "prefer": ["src/router\\.js|handler\\.js[^.]{0,20}?\\b4\\b|\\bonly (?:one )?(?:call|caller|call site)\\b"], "status": "Refuted", "basis": "git grep -n slugify at BASE finds only src/slug.js:1 and src/handler.js:1,4; src/router.js has no slugify call." }
     ]
   }
 }

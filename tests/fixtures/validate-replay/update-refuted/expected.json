@@ -16,7 +16,7 @@
     },
     "claims": [
       { "id": "euro-symbol", "selectors": ["\\beur\\b|euro", "symbol|map|entry|drop|bare|lose"], "exclude": ["minus|negative|\\(-\\d|-\\d+\\.\\d\\d|\\$-|-\\$\\d|-eur\\b"], "prefer": ["\\bbare\\b|\\bdrops?\\b|\\bno\\W+eur\\W+entry"], "status": "Refuted", "basis": "src/format.js:3 maps EUR to 'EUR '; test/format.test.js:9 expects 'EUR 5.00'." },
-      { "id": "minus-sign", "selectors": ["negative|minus|-500|\\$-5"], "exclude": ["\\binvoices?\\b"], "prefer": ["-500\\b|\\$-5\\.00"], "status": "Verified", "basis": "src/format.js:8-10 joins the symbol and (cents / 100).toFixed(2), so -500 gives '$-5.00'." }
+      { "id": "minus-sign", "selectors": ["negative|minus|-500|\\$-5"], "prefer": ["-500\\b|\\$-5\\.00|\\$-\\d|after the (?:currency )?symbol"], "status": "Verified", "basis": "src/format.js:8-10 joins the symbol and (cents / 100).toFixed(2), so -500 gives '$-5.00'." }
     ]
   }
 }
