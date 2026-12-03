@@ -28,7 +28,7 @@ For each shared or authoritative state item, require or derive:
 | Partition and key | Enclosing partition boundary and key that match the scope of the data that feeds the item (step 3 rule 7) |
 | Failure policy | The behavior that the Failure policy section requires |
 
-Mark the design Underspecified when a required answer is absent, and supply the code-grounded answer when possible. Report a partition boundary or key that does not match that scope under Architecture, and give the boundary and key that match.
+Mark the design Underspecified when a required answer is absent, and supply the code-grounded answer when possible. A partition boundary or key that does not match that scope makes the design Infeasible, and the Optimal direction gives the boundary and key that match.
 
 ### Isolation boundaries
 
@@ -46,9 +46,9 @@ Read the complete load and apply sequence around each proposed edit, across the 
 
 ### Architecture verdict
 
-- **Viable:** topology, owner, medium, timing, consumer access, and failure policy match the repo.
+- **Viable:** topology, owner, medium, timing, consumer access, partition and key, and failure policy match the repo.
 - **Underspecified:** the problem is valid, but placement or an ownership contract is missing.
-- **Infeasible:** the proposal violates isolation, duplicates authority without synchronization, or conflicts with established architecture.
+- **Infeasible:** the proposal violates isolation, duplicates authority without synchronization, keys shared state at a partition boundary or key that does not match the scope that feeds it, or conflicts with established architecture.
 
 For Underspecified or Infeasible, add `Optimal direction (this repo):` with the concrete placement and contract supported by cited code.
 
