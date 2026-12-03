@@ -38,7 +38,7 @@ const UPDATE_REFUTED = (variant) => {
   const decision = variant === 'miss-refutation' ? 'No' : 'Yes'
   return `Claims:
 - ${euro} formatPrice drops the euro symbol because the map has no EUR entry${variant === 'both' ? ", so formatPrice(-1999, 'EUR') loses it" : ''} — src/format.js:3 maps EUR to 'EUR '
-- Verified formatPrice(-500) prints $-5.00 with the minus sign after the symbol — src/format.js:8-10
+${variant === 'claim-conflict' ? '- Verified formatPrice drops the euro symbol for a bare EUR code — src/format.js:3\n' : ''}- Verified formatPrice(-500) prints $-5.00 with the minus sign after the symbol — src/format.js:8-10
 ${variant === 'overlap' || variant === 'both' ? "- Verified formatPrice puts the sign after the symbol for each currency; formatPrice(-1999, 'EUR') gives 'EUR -19.99' — src/format.js:8-10\n" : ''}Proposal:
 - Goal: Price text puts the minus sign before the currency symbol.
 Axes:
@@ -94,12 +94,11 @@ const BLOCKED = () => `Claims:
 const SHARED_STATE = (variant) => `Claims:
 - Verified each cycle requests the same quote again and again — each worker fetches every symbol (src/worker.js:7), and src/quotes.js:2 has no cache
 Architecture:
-- Infeasible a module-level quoteStore Map in src/worker.js lives in one worker heap${variant === 'both' ? ", so a quote miss in one worker cannot read a peer worker's fetch" : ''} (src/orchestrator.js:10)
-${variant === 'overlap' || variant === 'both' ? '- Underspecified the worker store has no failure policy for a 429 or a timeout from the quote service\n' : ''}- Optimal: fetch each quote once per cycle in the orchestrator and pass the full quote set to every worker.
+${variant === 'severity' ? '- Underspecified the worker process does not name which consumer reads the quote store\n' : ''}${variant === 'missing-finding' ? '' : `- Infeasible a module-level quoteStore Map in src/worker.js lives in one worker heap${variant === 'both' ? ", so a quote miss in one worker cannot read a peer worker's fetch" : ''} (src/orchestrator.js:10)\n`}${variant === 'overlap' || variant === 'both' ? '- Underspecified the worker store has no failure policy for a 429 or a timeout from the quote service\n' : ''}- Optimal: fetch each quote once per cycle in the orchestrator and pass the full quote set to every worker.
 Proposal:
 - Goal: Each cycle fetches each quote once.
 - Contradicts the store is registered when the module loads at startup and cleared at the end of each cycle${variant === 'both' ? ', and a fetch error at startup leaves it empty' : ''}
-${variant === 'overlap' || variant === 'both' ? '- Gaps no failure policy when the quote load fails during a cycle\n' : ''}Axes:
+${variant === 'overlap' || variant === 'both' ? '- Gaps no failure policy when the quote load fails during a cycle\n' : ''}${variant === 'severity' ? '- Gaps the store lifetime does not say which cycle owns the startup load\n' : ''}Axes:
 - Scope 2 — orchestrator, worker, test
 - Coupling 4 — process boundary
 - Risk 2 — runtime behavior
@@ -117,7 +116,7 @@ const VERDICTS = {
   blocked: BLOCKED,
   'shared-state': SHARED_STATE,
 }
-const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence', 'both', 'wrong-score', 'title-floor', 'grade-out-of-range']
+const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'overlap', 'consequence', 'both', 'wrong-score', 'title-floor', 'grade-out-of-range', 'severity', 'claim-conflict', 'missing-finding']
 
 function stubScript() {
   const lines = ['verdict_text() {', '  case "$1/$2" in']
@@ -421,6 +420,43 @@ section = 'finding lines that share words'
   const bad = sh('bun', [join(copy, 'tests/validate-replay.eval.mjs'), '--repo', history, '--old', 'base', '--new', 'base', '--runs', '1', '--cli', stub], { cwd: copy, env: baseEnv() })
   check(bad.status === 1 && /fixture failure: fixture shared-state expected\.json: .*finding architecture has an exclude that is not a list/.test(bad.stdout), `a finding exclude that is not a list is refused before launch (exit ${bad.status}: ${bad.stdout.trim().slice(0, 400)})`)
   check(/finding consistency selector "lifetime\(" is not a regular expression/.test(bad.stdout), `a finding prefer with an invalid pattern is refused before launch (${bad.stdout.trim().slice(0, 400)})`)
+}
+
+section = 'finding status severity'
+{
+  const dir = newDir('severity', ['severity:shared-state', 'claim-conflict:update-refuted'], 'A')
+  const r = await replay('severity', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'shared-state', '--case', 'update-refuted', '--cli', stub, '--timeout', '120'])
+  const [severe] = samplesOf(r.report, 'shared-state', 'new')
+  check(severe?.status === 'valid' && severe?.verdict?.findings?.architecture === 'Infeasible', `shared-state: an Infeasible and an Underspecified Architecture line that both match the named finding resolve to Infeasible (${failureText(severe)} ${JSON.stringify(severe?.verdict?.findings)})`)
+  check(severe?.verdict?.findings?.consistency === 'Contradicts', `shared-state: a Contradicts and a Gaps Proposal line that both match the named finding resolve to Contradicts (${JSON.stringify(severe?.verdict?.findings)})`)
+  check(!/malformed verdict|conflicting statuses/.test(failureText(severe)), `shared-state: several finding status lines give no malformed verdict (${failureText(severe)})`)
+  check(severe?.expectations?.['finding:architecture']?.pass === true && severe?.expectations?.['finding:consistency']?.pass === true, `shared-state: the resolved statuses pass the expected Infeasible and Contradicts (${JSON.stringify(severe?.expectations)})`)
+  const [claim] = samplesOf(r.report, 'update-refuted', 'new')
+  check(claim?.status === 'failure' && /\[parse\] malformed verdict: .*the named claim euro-symbol has conflicting statuses Refuted, Verified/.test(failureText(claim)), `update-refuted: two matched Claims lines with different statuses stay a malformed verdict (${failureText(claim)})`)
+  check(r.status === 1 && r.report?.summary.failures === 1, `only the claim conflict fails the run (exit ${r.status}; ${JSON.stringify(r.report?.failures)})`)
+
+  const copy = join(scratch, 'severity-fixtures')
+  cpSync(EVAL, join(copy, 'tests/validate-replay.eval.mjs'))
+  cpSync(join(root, 'tests/validate-replay'), join(copy, 'tests/validate-replay'), { recursive: true })
+  mkdirSync(join(copy, 'skills/fable-dispatch'), { recursive: true })
+  cpSync(join(root, 'skills/fable-dispatch/shim.md'), join(copy, 'skills/fable-dispatch/shim.md'))
+  cpSync(join(root, 'tests/fixtures/validate-replay/shared-state'), join(copy, 'tests/fixtures/validate-replay/shared-state'), { recursive: true })
+  const expectedPath = join(copy, 'tests/fixtures/validate-replay/shared-state/expected.json')
+  const expected = JSON.parse(readFileSync(expectedPath, 'utf8'))
+  expected.expect.findings[0].status = 'Underspecified'
+  writeFileSync(expectedPath, `${JSON.stringify(expected, null, 2)}\n`)
+  const lower = await replay('severity-lower', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--cli', stub, '--timeout', '120'], {
+    entrypoint: join(copy, 'tests/validate-replay.eval.mjs'),
+  })
+  const [mismatch] = samplesOf(lower.report, 'shared-state', 'new')
+  const field = mismatch?.expectations?.['finding:architecture']
+  check(mismatch?.status === 'valid' && field?.pass === false && field?.observed === 'Infeasible' && field?.expected === 'Underspecified', `a named finding that expects Underspecified fails as a mismatch when the sample also writes a matching Infeasible line (${failureText(mismatch)} ${JSON.stringify(field)})`)
+  check(/Missed by both sides shared-state finding:architecture: expected Underspecified; old missed 1 of 1, new missed 1 of 1/.test(lower.stdout), `the text report lists the mismatch through the comparison path (${lower.stdout.slice(-1500)})`)
+
+  const none = newDir('missing-finding', ['missing-finding:shared-state'], 'A')
+  const m = await replay('missing-finding', ['--old', 'base', '--new-dir', none, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
+  const [missing] = samplesOf(m.report, 'shared-state', 'new')
+  check(m.status === 1 && missing?.status === 'failure' && /\[parse\] malformed verdict: no Architecture status line matches the named finding architecture/.test(failureText(missing)), `a named finding with no matching status line stays a malformed verdict (exit ${m.status}; ${failureText(missing)})`)
 }
 
 section = 'timeout and CLI status'

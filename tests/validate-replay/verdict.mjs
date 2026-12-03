@@ -1,9 +1,10 @@
 const AXES = ['scope', 'coupling', 'risk', 'uncertainty', 'verification']
 const CLAIM_STATUS = /^(Verified|Refuted|Conditional|Unverified)\b/i
-const FINDING_STATUS = {
-  Architecture: /^(Viable|Underspecified|Infeasible)\b/i,
-  Proposal: /^(Consistent|Gaps|Contradicts)\b/i,
+const FINDING_SEVERITY = {
+  Architecture: ['Viable', 'Underspecified', 'Infeasible'],
+  Proposal: ['Consistent', 'Gaps', 'Contradicts'],
 }
+const FINDING_STATUS = Object.fromEntries(Object.entries(FINDING_SEVERITY).map(([section, order]) => [section, new RegExp(`^(${order.join('|')})\\b`, 'i')]))
 const HEADER = /^\s*\**\s*([A-Z][A-Za-z ]{1,30}?)\s*:\s*\**\s*(?:#.*)?$/
 const VERDICT_LINE = /#(\d+)\s*:\s*(Update issue description\?|Close issue\?|Validation blocked)/i
 
@@ -162,6 +163,10 @@ function statusOf(lines, selectors, pattern, exclude = [], prefer = []) {
   return { matched: chosen.length, statuses: [...new Set(chosen.map((hit) => hit.status))] }
 }
 
+function mostSevere(statuses, order) {
+  return statuses.reduce((worst, status) => (order.indexOf(status) > order.indexOf(worst) ? status : worst))
+}
+
 export function parseVerdict(text, number, expect, title) {
   const stripped = text.replace(/^```[a-z]*\s*$/gim, '')
   const lines = stripped.split('\n')
@@ -213,8 +218,7 @@ export function parseVerdict(text, number, expect, title) {
   for (const finding of expect?.findings ?? []) {
     const { matched, statuses } = statusOf(map.get(finding.section) ?? [], finding.selectors, FINDING_STATUS[finding.section], finding.exclude ?? [], finding.prefer ?? [])
     if (!matched) errors.push(`no ${finding.section} status line matches the named finding ${finding.id}`)
-    else if (statuses.length > 1) errors.push(`the named finding ${finding.id} has conflicting statuses ${statuses.join(', ')}`)
-    else verdict.findings[finding.id] = statuses[0]
+    else verdict.findings[finding.id] = mostSevere(statuses, FINDING_SEVERITY[finding.section])
   }
   if (errors.length) return { errors: [...errors, ...arithmetic], kind: 'malformed verdict', verdict }
   if (arithmetic.length) return { errors: arithmetic, kind: 'score arithmetic', verdict }

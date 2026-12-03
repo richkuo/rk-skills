@@ -111,7 +111,7 @@ if has_mode sleep; then
 fi
 
 variant=default
-for name in miss-refutation shared-miss missing-verdict conflict missing-field missing-claim wrong-score title-floor grade-out-of-range; do
+for name in miss-refutation shared-miss missing-verdict conflict missing-field missing-claim overlap consequence both wrong-score title-floor grade-out-of-range severity claim-conflict missing-finding; do
   if has_mode "$name"; then variant=$name; fi
 done
 result=$(verdict_text "$case_id" "$variant")
