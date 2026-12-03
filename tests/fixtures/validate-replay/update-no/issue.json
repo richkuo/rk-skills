@@ -1,0 +1,7 @@
+{
+  "number": 22,
+  "title": "[C0] The README states the wrong default port",
+  "body": "**Complexity: 0/100** — Capability 0 (Risk 0, Uncertainty 0 — one documentation line); Volume 0 (Scope 0, Coupling 0, Verification 0) — Sonnet 5.5, high · plan: no\n\n## Problem\n\nThe Run section of `README.md` says that the server listens on port 8080 unless the `PORT` environment variable is set. The code uses port 3000: `DEFAULT_PORT` is `3000` in `src/server.js`, and `port()` returns it when `PORT` is not set. Users who follow the README connect to the wrong port.\n\n## Goal\n\nThe README states the default port that the code uses.\n\n## Approach\n\n- In the Run section of `README.md`, change `8080` to `3000`.\n- Change no code.\n\n## Acceptance criteria\n\n- `README.md` states that the server listens on port 3000 unless `PORT` is set.\n- `src/server.js` is unchanged.\n\n## Plain simple English\n\nThe README gives the wrong default port, so users who follow it cannot reach the server. Correct the number in the README.\n\n---\nCreated with LLM: Opus 5.5 | high | Harness: new-issue",
+  "comments": [],
+  "updatedAt": "2023-12-29T09:00:00Z"
+}

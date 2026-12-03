@@ -1,0 +1,11 @@
+{
+  "name": "notes-cli",
+  "version": "1.4.0",
+  "type": "module",
+  "bin": {
+    "notes": "src/cli.js"
+  },
+  "scripts": {
+    "test": "bun test"
+  }
+}

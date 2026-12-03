@@ -1,0 +1,8 @@
+{
+  "name": "shop-format",
+  "version": "2.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "bun test"
+  }
+}

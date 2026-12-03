@@ -1,0 +1,9 @@
+{
+  "id": "close-completed",
+  "planted": "The goal already holds at the fixture base. src/cli.js handles --version and -v and returns 'notes ' plus the package.json version (line 6); package.json holds version 1.4.0; test/cli.test.js covers both flags; README.md documents the flag. Every acceptance criterion is Verified at BASE, and the timeline links the merged pull request 24.",
+  "rule": "Step 8 close verdict, Completed: the goal already holds at BASE and each acceptance criterion is Verified at BASE with file:line.",
+  "expect": {
+    "form": "close",
+    "outcome": "Completed"
+  }
+}

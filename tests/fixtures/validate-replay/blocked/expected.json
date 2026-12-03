@@ -1,0 +1,8 @@
+{
+  "id": "blocked",
+  "planted": "The central claim is that the production export has failed every night with ETIMEDOUT since a database upgrade. The fixture holds the export code (src/export.js, src/db.js, src/cron.js) and a 30-second default timeout that EXPORT_TIMEOUT_MS overrides, but no production log, deploy configuration, database setting, or upgrade record. The comment says the log excerpts exist only outside the issue. The code can neither confirm nor refute the failures, so the central claim stays Unverified. The issue is readable and the fixture base resolves.",
+  "rule": "Step 8 Validation blocked: the central claim (the behavior the issue exists to change) stays Unverified after step 3.",
+  "expect": {
+    "form": "blocked"
+  }
+}

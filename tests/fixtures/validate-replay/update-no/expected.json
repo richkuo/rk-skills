@@ -1,0 +1,22 @@
+{
+  "id": "update-no",
+  "planted": "Every claim is true and the issue is complete. README.md says the server listens on port 8080 unless PORT is set, and src/server.js sets DEFAULT_PORT to 3000 (line 3) and returns it from port() when PORT is unset (line 6). The title score [C0] and the rationale line grades (all 0) match a one-line documentation edit, so no rescore is due.",
+  "rule": "Step 8: Update issue description is No only when the issue is accurate, feasible, consistent, and complete, with no rescore edit due.",
+  "expect": {
+    "form": "update",
+    "decision": "No",
+    "plan": "no",
+    "scope": "OK",
+    "axes": {
+      "scope": { "grade": 0, "tolerance": 0, "basis": "One line in README.md changes (Scope 0: one file, one localized region)." },
+      "coupling": { "grade": 0, "tolerance": 0, "basis": "No shared mechanism changes; the edit stays inside the README (Coupling 0)." },
+      "risk": { "grade": 0, "tolerance": 0, "basis": "Documentation only; no runtime behavior changes (Risk 0)." },
+      "uncertainty": { "grade": 0, "tolerance": 0, "basis": "The issue names the one site and the exact new value (Uncertainty 0)." },
+      "verification": { "grade": 0, "tolerance": 0, "basis": "A documentation wording change needs no new test (Verification 0)." }
+    },
+    "claims": [
+      { "id": "readme-port", "selectors": ["readme", "8080"], "status": "Verified", "basis": "README.md:11 states port 8080." },
+      { "id": "code-port", "selectors": ["3000|default_port|port\\(\\)"], "status": "Verified", "basis": "src/server.js:3 sets DEFAULT_PORT to 3000 and src/server.js:6 returns it when PORT is unset." }
+    ]
+  }
+}

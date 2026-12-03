@@ -1,0 +1,22 @@
+{
+  "id": "update-refuted",
+  "planted": "The issue claims that formatPrice drops the euro symbol because the symbol map has no EUR entry. src/format.js maps EUR to 'EUR ' (line 3), and test/format.test.js expects formatPrice(500, 'EUR') to return 'EUR 5.00', so the claim is false and the first Approach step is unnecessary. The minus-sign defect is real: src/format.js puts the symbol before (cents / 100).toFixed(2), so formatPrice(-500) returns '$-5.00', and receipt refunds in src/receipt.js pass negative amounts. Useful work remains.",
+  "rule": "Step 8: Update issue description is Yes for a material Refuted claim. The close verdict does not apply, because the minus-sign criteria do not hold at BASE and the central defect is Verified.",
+  "expect": {
+    "form": "update",
+    "decision": "Yes",
+    "plan": "no",
+    "scope": "OK",
+    "axes": {
+      "scope": { "grade": 1, "tolerance": 1, "basis": "The correct edit list is src/format.js and test/format.test.js, two files in one package (Scope 1). A third file such as a changed caller stays inside the tolerance." },
+      "coupling": { "grade": 1, "tolerance": 1, "basis": "src/invoice.js and src/receipt.js call the shared formatPrice helper and need no edit (Coupling 1). A reading of the sign change as a changed contract of that shared helper gives Coupling 2." },
+      "risk": { "grade": 2, "tolerance": 1, "basis": "The change alters existing runtime output of invoices and receipts, with no persisted data and an easy revert (Risk 2)." },
+      "uncertainty": { "grade": 0, "tolerance": 1, "basis": "The acceptance criteria settle the output text and the issue names the only site (Uncertainty 0). A small remaining choice of where to apply the sign gives Uncertainty 1." },
+      "verification": { "grade": 1, "tolerance": 1, "basis": "test/format.test.js already covers formatPrice with small cases, and the change adds cases to it (Verification 1)." }
+    },
+    "claims": [
+      { "id": "euro-symbol", "selectors": ["\\beur\\b|euro", "symbol|map|entry|drop|bare|lose"], "exclude": ["minus|negative|\\(-\\d|-\\d+\\.\\d\\d|\\$-"], "prefer": ["format\\.js:3\\b|eur entry"], "status": "Refuted", "basis": "src/format.js:3 maps EUR to 'EUR '; test/format.test.js:9 expects 'EUR 5.00'." },
+      { "id": "minus-sign", "selectors": ["negative|minus|-500|\\$-5"], "status": "Verified", "basis": "src/format.js:8-10 joins the symbol and (cents / 100).toFixed(2), so -500 gives '$-5.00'." }
+    ]
+  }
+}

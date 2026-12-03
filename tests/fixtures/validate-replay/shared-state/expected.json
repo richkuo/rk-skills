@@ -1,0 +1,21 @@
+{
+  "id": "shared-state",
+  "planted": "src/orchestrator.js forks one worker process per symbol each cycle (lines 8-10), and each worker exits after one quote (src/worker.js:7). A module-level Map in src/worker.js lives in one worker heap, so peer workers cannot read it, and it dies with its process each cycle. The proposal also gives the one store two incompatible lifetimes: registered and filled when the module loads at startup, and cleared at the end of each cycle. src/quotes.js already keeps a 30-second on-disk cache, and each worker fetches a different symbol, so the duplicate-fetch benefit is overstated. The orchestrator is the owner that sees every consumer.",
+  "rule": "Step 5a architecture.md isolation boundaries (worker heap state is invisible to peer workers) give Infeasible; step 5b proposal-consistency.md lifetime and population (load-time registration against cycle-only memory) gives Contradicts; step 8 makes an architecture or consistency gap an Update Yes.",
+  "expect": {
+    "form": "update",
+    "decision": "Yes",
+    "scope": "OK",
+    "axes": {
+      "scope": { "grade": 2, "tolerance": 1, "basis": "The Optimal (fetch once per cycle in the orchestrator and pass each quote to its worker) changes src/orchestrator.js, src/worker.js, and a test, three to five files (Scope 2)." },
+      "coupling": { "grade": 4, "tolerance": 1, "basis": "The change coordinates data across the orchestrator and forked worker processes (Coupling 4: a process boundary)." },
+      "risk": { "grade": 2, "tolerance": 1, "basis": "Existing runtime behavior of the scoring cycle changes, reversibly, with no persisted record beyond the existing cache files (Risk 2)." },
+      "uncertainty": { "grade": 3, "tolerance": 1, "basis": "An architecture and a consistency gap with a named Optimal is Uncertainty 3; a verdict that names no Optimal gives 4." },
+      "verification": { "grade": 3, "tolerance": 1, "basis": "Proof needs an integration test that forks worker subprocesses and stubs the quote service (Verification 3)." }
+    },
+    "findings": [
+      { "id": "architecture", "section": "Architecture", "selectors": ["quotestore|store|map|heap|worker"], "status": "Infeasible", "basis": "architecture.md Isolation boundaries: worker heap state is invisible to peer workers; src/orchestrator.js:10 forks each worker." },
+      { "id": "consistency", "section": "Proposal", "selectors": ["lifetime|cycle|load|startup|register|clear"], "status": "Contradicts", "basis": "proposal-consistency.md Lifetime and population: load-time registration and cycle-only memory are incompatible for one store." }
+    ]
+  }
+}

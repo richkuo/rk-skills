@@ -1,0 +1,15 @@
+[
+  {
+    "event": "cross-referenced",
+    "created_at": "2023-12-28T17:00:00Z",
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 20,
+        "state": "open",
+        "title": "Receipt layout review",
+        "repository_url": "https://api.github.com/repos/replay-fixtures/update-refuted"
+      }
+    }
+  }
+]
