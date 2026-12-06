@@ -173,6 +173,7 @@ bun bin/check-skills.mjs                       # skill frontmatter and emoji che
 bun tests/milestone-pipeline.integration.mjs   # milestone pipeline with supplied validation results
 bun tests/guide-contract.integration.mjs       # agent guide contract steps; set RK_CLAUDE_BIN to also run the Claude Code permission cases
 bun tests/validate-replay.integration.mjs      # validator replay runner with a stub CLI (needs a Linux container runtime)
+bun tests/comment-authors.integration.mjs     # trusted comment author list that the Claude run workflow builds for push-capable routes
 ```
 
 ### Validator replay
