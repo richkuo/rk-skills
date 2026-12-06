@@ -5,7 +5,10 @@ import subprocess
 import sys
 
 TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
-BOTS = ("claude[bot]", "github-actions[bot]")
+SELF_BOT = "claude[bot]"
+REVIEW_BOT = "github-actions[bot]"
+FIX_MODES = ("fix-pr", "fix-pr-review")
+MODES = ("implement",) + FIX_MODES
 LOGIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 LOGIN_MAX = 100
 NUMBER_RE = re.compile(r"^[1-9][0-9]*$")
@@ -187,8 +190,6 @@ def payload_login(login_var, assoc_var):
     assoc = env(assoc_var)
     if not login or assoc not in TRUSTED:
         return None
-    if login in BOTS:
-        return None
     if login.endswith("[bot]"):
         return None
     if not valid_login(login):
@@ -252,7 +253,17 @@ def collect(owner, name, number, kind):
     return authors
 
 
+def route_bots(mode):
+    if mode in FIX_MODES:
+        return (SELF_BOT, REVIEW_BOT)
+    return (SELF_BOT,)
+
+
 def build():
+    mode = env("MODE")
+    if mode not in MODES:
+        raise Stop("MODE is not a write route this step serves: " + json.dumps(mode))
+    bots = route_bots(mode)
     repo = env("REPO")
     if not SLUG_RE.match(repo):
         raise Stop("REPO is not in owner/name form: " + json.dumps(repo))
@@ -276,17 +287,17 @@ def build():
             payload.append(login)
             included.add(login)
     excluded = [item for item in excluded if item[0] not in included]
-    entries = sorted(included) + list(BOTS)
+    entries = sorted(included) + list(bots)
     for entry in entries:
-        if entry in BOTS:
+        if entry in bots:
             continue
         if not valid_login(entry) or "[" in entry or entry.lower() == "ghost" or entry == "*":
             raise Stop("the list holds an entry that is not allowed: " + json.dumps(entry))
-    for bot in BOTS:
+    for bot in bots:
         if bot not in entries:
             raise Stop("the list lacks " + bot)
     log = sys.stderr
-    log.write("Target: " + kind + " " + number + " in " + repo + ".\n")
+    log.write("Target: " + kind + " " + number + " in " + repo + " on the " + mode + " route.\n")
     for channel, count in authors.counts.items():
         log.write("Items read from " + channel + ": " + str(count) + ".\n")
     log.write("Items with a deleted author: " + str(authors.ghosts) + ".\n")
@@ -296,7 +307,7 @@ def build():
     for login, assocs in excluded:
         log.write("Excluded user " + login + " with association " + assocs + ".\n")
     for login, kind_name, assoc in authors.dropped:
-        if kind_name == "Bot" and login + "[bot]" in BOTS:
+        if kind_name == "Bot" and login + "[bot]" in bots:
             continue
         log.write("Excluded " + kind_name + " " + login + " with association " + assoc + ".\n")
     return ",".join(entries)

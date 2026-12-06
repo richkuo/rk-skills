@@ -9,7 +9,8 @@ const SCRIPT = join(root, 'templates/claude-workflow/scripts/comment_authors.py'
 const STEP_NAME = 'Build the trusted comment author list'
 const EXPRESSION = "${{ inputs.mode != 'review' && (steps.comment_authors.outputs.list || 'rk-skills:no-login-matches') || '' }}"
 const SENTINEL = 'rk-skills:no-login-matches'
-const BOTS = ['claude[bot]', 'github-actions[bot]']
+const SELF_BOT = 'claude[bot]'
+const REVIEW_BOT = 'github-actions[bot]'
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'rk-comment-authors-')))
 
 let checks = 0
@@ -106,7 +107,7 @@ const thread = (id, nodes, next) => ({ id, comments: page(nodes, next) })
 const threadPage = (nodes, next) => ({ data: { node: { comments: page(nodes, next) } } })
 
 const ISSUE_ENV = { EVENT_NAME: 'issue_comment', ISSUE_NUMBER: '42', ISSUE_PR_URL: '', PR_NUMBER: '' }
-const PR_ENV = { EVENT_NAME: 'issue_comment', ISSUE_NUMBER: '43', ISSUE_PR_URL: 'https://api.github.com/repos/o/r/pulls/43', PR_NUMBER: '' }
+const PR_ENV = { MODE: 'fix-pr', EVENT_NAME: 'issue_comment', ISSUE_NUMBER: '43', ISSUE_PR_URL: 'https://api.github.com/repos/o/r/pulls/43', PR_NUMBER: '' }
 const BASE_PATH = `${fakeBin}:${process.env.PATH}`
 
 let counter = 0
@@ -133,6 +134,7 @@ function runStep(fixture, extraEnv = {}, path = BASE_PATH) {
     SUBJECT_ASSOC: 'OWNER',
     RK_FIXTURE: fixturePath,
     RK_GH_LOG: logPath,
+    MODE: 'implement',
     ...ISSUE_ENV,
     ...extraEnv,
   }
@@ -190,17 +192,19 @@ section = 'issue across three pages'
     'comments:c2': commentsPage('Issue', items3, null),
   })
   check(r.status === 0, `the step succeeds (${r.stdout} ${r.stderr})`)
-  const expected = ['collab-c', 'member-b', 'owner-a', 'subject-owner', 'trigger-owner', ...BOTS]
-  check(JSON.stringify(entries(r.list)) === JSON.stringify(expected), `the list is the trusted users plus both bots (${r.list})`)
+  const expected = ['collab-c', 'member-b', 'owner-a', 'subject-owner', 'trigger-owner', SELF_BOT]
+  check(JSON.stringify(entries(r.list)) === JSON.stringify(expected), `on implement the list is the trusted users plus claude[bot] only (${r.list})`)
   for (const item of [...items1, ...items2, ...items3]) {
     const name = actorFilter.resolveActorName(item.author)
-    const trusted = ['owner-a', 'member-b', 'collab-c', ...BOTS].includes(name)
+    const trusted = ['owner-a', 'member-b', 'collab-c', SELF_BOT].includes(name)
     check(admitted(r.list, item) === trusted, `the real filter ${trusted ? 'admits' : 'drops'} ${name}`)
   }
   check(r.calls.length === 3, `the script reads three comment pages and nothing else on an issue (${r.calls.length})`)
   check(r.calls.every((c) => c[0] === 'api' && c[1] === 'graphql' && c.includes('number=42') && c[c.indexOf('number=42') - 1] === '-F'), 'every call is gh api graphql with -F number')
   check(r.stderr.includes('Excluded user outsider-none with association NONE'), 'the log names an excluded outsider with its association')
   check(!r.stderr.includes('Excluded Bot claude '), 'the log does not report the trusted bot as excluded')
+  check(!entries(r.list).includes(REVIEW_BOT) && admitted(r.list, bot('github-actions')) === false, 'on implement the list holds no github-actions[bot], and the real filter drops its issue comment')
+  check(r.stderr.includes('Excluded Bot github-actions with association NONE'), 'the log names the dropped github-actions bot on implement')
 }
 
 section = 'pull request channels'
@@ -209,7 +213,7 @@ section = 'pull request channels'
   const threadOnly = user('member-thread-only', 'MEMBER')
   const noneReview = user('outsider-review', 'NONE')
   const noneReply = user('outsider-reply', 'NONE')
-  const r = runStep({
+  const fixture = {
     'comments:': commentsPage('PullRequest', [user('owner-a', 'OWNER')], null),
     'reviews:': reviewsPage([noneReview], 'r1'),
     'reviews:r1': reviewsPage([reviewOnly, bot('github-actions')], null),
@@ -217,7 +221,10 @@ section = 'pull request channels'
     'threads:p1': threadsPage([thread('T2', [user('owner-a', 'OWNER')], null)], null),
     'thread:T1:t1': threadPage([user('owner-a', 'OWNER')], 't2'),
     'thread:T1:t2': threadPage([threadOnly], null),
-  }, PR_ENV)
+  }
+  const alias = runStep(fixture, { ...PR_ENV, MODE: 'fix-pr-review' })
+  check(alias.status === 0 && entries(alias.list).includes(REVIEW_BOT) && admitted(alias.list, bot('github-actions')), `on the fix-pr-review alias the list holds github-actions[bot] and the real filter admits its review (${alias.list})`)
+  const r = runStep(fixture, PR_ENV)
   check(r.status === 0, `the step succeeds (${r.stdout} ${r.stderr})`)
   const list = entries(r.list)
   check(list.includes('collab-review-only'), 'a collaborator seen only on the second review page is included')
@@ -225,7 +232,8 @@ section = 'pull request channels'
   check(!list.includes('outsider-review') && !list.includes('outsider-reply'), 'outside review and thread reply authors are excluded')
   check(admitted(r.list, reviewOnly) && admitted(r.list, threadOnly), 'the real filter admits both trusted reviewers')
   check(!admitted(r.list, noneReview) && !admitted(r.list, noneReply), 'the real filter drops both outside reviewers')
-  check(admitted(r.list, bot('github-actions')), 'the real filter admits the review bot')
+  check(entries(r.list).includes(REVIEW_BOT) && entries(r.list).includes(SELF_BOT), `on fix-pr the list holds both bots (${r.list})`)
+  check(admitted(r.list, bot('github-actions')), 'on fix-pr the real filter admits the review bot')
 }
 
 section = 'mixed associations'
@@ -249,7 +257,9 @@ section = 'payload union'
   const d = runStep(empty, { TRIGGER_LOGIN: 'renovate[bot]', TRIGGER_ASSOC: 'MEMBER' })
   check(d.status === 0 && !entries(d.list).includes('renovate[bot]'), `another bot in the payload is not added (${d.list})`)
   const e = runStep(empty, { TRIGGER_LOGIN: '', SUBJECT_LOGIN: '' })
-  check(e.status === 0 && JSON.stringify(entries(e.list)) === JSON.stringify(BOTS), `with no trusted author the list still holds both bots and is never empty (${e.list})`)
+  check(e.status === 0 && JSON.stringify(entries(e.list)) === JSON.stringify([SELF_BOT]), `a docs or release flow (implement route) with no trusted author still gets claude[bot], so the list is never empty (${e.list})`)
+  const f = runStep({ 'comments:': commentsPage('PullRequest', [], null), 'reviews:': reviewsPage([], null), 'threads:': threadsPage([], null) }, { ...PR_ENV, TRIGGER_LOGIN: '', SUBJECT_LOGIN: '' })
+  check(f.status === 0 && JSON.stringify(entries(f.list)) === JSON.stringify([SELF_BOT, REVIEW_BOT]), `fix-pr with no trusted author still gets both bots (${f.list})`)
 }
 
 section = 'race after the list is built'
@@ -291,6 +301,20 @@ section = 'fail closed'
   failCase('non-numeric issue number', { 'comments:': good }, { ISSUE_NUMBER: '42; rm -rf /' })
   failCase('malformed repository', { 'comments:': good }, { REPO: 'not-a-slug' })
   failCase('payload login with a newline', { 'comments:': good }, { TRIGGER_LOGIN: 'a\nb', TRIGGER_ASSOC: 'OWNER' })
+  failCase('empty mode', { 'comments:': good }, { MODE: '' })
+  failCase('review mode', { 'comments:': good }, { MODE: 'review' })
+  const fakePy = join(scratch, 'fake-python')
+  mkdirSync(fakePy)
+  writeFileSync(join(fakePy, 'python3'), `#!${process.execPath}\nprocess.stdout.write('list=' + process.env.RK_FAKE_LIST + '\\n')\n`)
+  chmodSync(join(fakePy, 'python3'), 0o755)
+  const fakePath = `${fakePy}:${BASE_PATH}`
+  const shellLeak = failCase('shell check: review bot on implement', { 'comments:': good }, { RK_FAKE_LIST: `owner-a,${SELF_BOT},${REVIEW_BOT}` }, fakePath)
+  check(shellLeak.stdout.includes('only the fix-pr route may trust'), 'shell check: the step names the review bot leak')
+  failCase('shell check: review bot missing on fix-pr', { 'comments:': good }, { ...PR_ENV, RK_FAKE_LIST: `owner-a,${SELF_BOT}` }, fakePath)
+  failCase('shell check: claude[bot] missing', { 'comments:': good }, { RK_FAKE_LIST: 'owner-a' }, fakePath)
+  failCase('shell check: empty list', { 'comments:': good }, { RK_FAKE_LIST: '' }, fakePath)
+  const shellOk = runStep({ 'comments:': good }, { RK_FAKE_LIST: `owner-a,${SELF_BOT}` }, fakePath)
+  check(shellOk.status === 0 && shellOk.list === `owner-a,${SELF_BOT}`, `shell check: a well-formed implement list passes (${shellOk.stdout})`)
   const noPython = failCase('python3 missing', { 'comments:': good }, {}, fakeBin)
   check(noPython.stdout.includes('python3 is missing'), 'python3 missing: the error names the cause')
 }

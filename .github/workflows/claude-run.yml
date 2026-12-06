@@ -614,6 +614,7 @@ jobs:
         id: comment_authors
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
@@ -641,9 +642,18 @@ jobs:
             *",claude[bot],"*) ;;
             *) stop "the trusted comment author list lacks claude[bot]." ;;
           esac
-          case ",$LIST," in
-            *",github-actions[bot],"*) ;;
-            *) stop "the trusted comment author list lacks github-actions[bot]." ;;
+          case "$MODE" in
+            fix-pr|fix-pr-review)
+              case ",$LIST," in
+                *",github-actions[bot],"*) ;;
+                *) stop "the trusted comment author list lacks github-actions[bot], which the fix-pr route needs for review findings." ;;
+              esac
+              ;;
+            *)
+              case ",$LIST," in
+                *",github-actions[bot],"*) stop "the trusted comment author list holds github-actions[bot], which only the fix-pr route may trust." ;;
+              esac
+              ;;
           esac
           echo "Trusted comment authors: $LIST"
           echo "list=$LIST" >> "$GITHUB_OUTPUT"

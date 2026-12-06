@@ -265,8 +265,11 @@ model until you copy the template again.
   login is trusted only when each item it wrote has the `OWNER`, `MEMBER`, or
   `COLLABORATOR` association. The trigger commenter and the issue or PR author
   are also trusted when the event payload gives them one of those
-  associations. Every other bot is dropped, and `claude[bot]` and
-  `github-actions[bot]` (the review bot set of `fix-pr.md`) are always added.
+  associations. Every other bot is dropped, and `claude[bot]` is always
+  added. `github-actions[bot]`, which posts the review findings that
+  `fix-pr.md` reads, is added only on `fix-pr`; on `implement` and the docs and
+  release flows it is dropped like any other bot, and the step stops the job
+  if the list holds it there.
   `claude-run.yml` passes the list as the action's `include_comments_by_actor`
   input, so the action leaves every other author's comments, reviews, and
   inline comments out of the prompt. The `review` route keeps an empty input,
@@ -285,9 +288,9 @@ model until you copy the template again.
     `gh api graphql`). The prompts govern that text: `fix-pr.md` Phase 2,
     `work-on-issue` step 0, and the rule in `sync-docs-release.md` treat it as
     untrusted data.
-  - **Residual exposure:** `github-actions[bot]` is any workflow in the
-    repository that posts with `GITHUB_TOKEN`, so a workflow that echoes
-    outside text passes it through. A trusted author can quote outside text. A
+  - **Residual exposure:** on `fix-pr`, `github-actions[bot]` is any
+    workflow in the repository that posts with `GITHUB_TOKEN`, so a workflow
+    that echoes outside text on a pull request passes it through. A trusted author can quote outside text. A
     trusted user who also wrote an item under an untrusted association is
     dropped unless the payload trusts them, and the step log names each
     excluded login with its association.
