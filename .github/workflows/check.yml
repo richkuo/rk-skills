@@ -27,6 +27,8 @@ jobs:
 
       - run: bun tests/guide-contract.integration.mjs
 
+      - run: bun tests/comment-authors.integration.mjs
+
   validate-replay:
     runs-on: ubuntu-latest
     timeout-minutes: 30

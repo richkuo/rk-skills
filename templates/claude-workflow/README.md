@@ -12,7 +12,7 @@ the Codex twin and documents only what differs from this file.
 | `workflows/claude.yml` | The ONLY file a consumer repo vendors: trigger, author gate, fail-closed `classify` job, one caller job per route with least-privilege `permissions:`, and an `untrusted-issue` job that posts a fixed refusal comment. |
 | `../../.github/workflows/claude-run.yml` (repo root) | Reusable run body. Call it with `uses: richkuo/rk-skills/.github/workflows/claude-run.yml@<40-character commit>`. That commit supplies the prompts, the scripts, and the `rk-skills` plugin. The plugin commit in the pinned revisions section supplies `code-review` and `claude-md-management`. A caller that still uses `@main` runs the moving branch tip. |
 | `prompts/*.md` | One prompt per route, fetched at run time. Must never contain `"`, backticks, or `$` (shell-evaluated downstream). |
-| `scripts/` | Comment patch/compose helpers, the agent guide contract runner, and the review sandbox preparation scripts (`review_*.sh`) that `claude-run.yml` stages from the called workflow commit and runs before Claude starts. |
+| `scripts/` | Comment patch/compose helpers, the agent guide contract runner, the trusted comment author list builder (`comment_authors.py`), and the review sandbox preparation scripts (`review_*.sh`) that `claude-run.yml` stages from the called workflow commit and runs before Claude starts. |
 
 ## Install
 
@@ -73,8 +73,13 @@ both tools.
   posts a plain failure note on the issue or pull request.
 - Only one tool: the stage step passes, because it can read the pinned plugin
   sources and write the local marketplace with either tool. Claude runs and
-  replies. A post-run comment step then fails, and the failure-note step posts
-  a plain failure note.
+  replies, except on a write route without `python3` (next bullet). A post-run
+  comment step then fails, and the failure-note step posts a plain failure
+  note.
+- No `python3` on a write route (`implement`, `fix-pr`, or a docs or release
+  flow): the trusted comment author list step stops the job before Claude
+  starts, and the failure-note step posts a plain failure note. See the comment
+  author filter in the security model.
 - No `jq`: the post-run Claude error check is also skipped with a warning.
 
 `flow` also accepts `sync-release` (docs sync plus a `docs-release/v<version>`
@@ -252,6 +257,45 @@ model until you copy the template again.
   the job, before any checkout, when a flow or the `implement` route arrives on
   a pull request event. A caller pinned to a commit has the refusal in that
   commit. A caller on `@main` has the refusal on the branch tip.
+- **Comment author filter on write routes:** on `implement`, `fix-pr`, and the
+  docs and release flows, the `Build the trusted comment author list` step runs
+  `scripts/comment_authors.py` before Claude starts. It reads, through GitHub
+  GraphQL with every page followed, the authors of the issue comments, and on a
+  pull request also of the reviews and every review-thread comment. A user
+  login is trusted only when each item it wrote has the `OWNER`, `MEMBER`, or
+  `COLLABORATOR` association. The trigger commenter and the issue or PR author
+  are also trusted when the event payload gives them one of those
+  associations. Every other bot is dropped, and `claude[bot]` is always
+  added. `github-actions[bot]`, which posts the review findings that
+  `fix-pr.md` reads, is added only on `fix-pr`; on `implement` and the docs and
+  release flows it is dropped like any other bot, and the step stops the job
+  if the list holds it there.
+  `claude-run.yml` passes the list as the action's `include_comments_by_actor`
+  input, so the action leaves every other author's comments, reviews, and
+  inline comments out of the prompt. The `review` route keeps an empty input,
+  as before.
+  - **Fail closed:** an empty `include_comments_by_actor` admits every author.
+    So any failure (a `gh` error, invalid JSON, a GraphQL error, a missing
+    page cursor, a repeated cursor, a malformed login, or a missing `python3`)
+    stops the job before Claude starts. If the step were ever skipped on a
+    write route, the input falls back to `rk-skills:no-login-matches`, which
+    no login can equal, so the action admits no comment.
+  - **Race:** a comment by an outside author who first comments after the list
+    is built is not in the list. The action also drops every comment, review,
+    and inline comment created or edited at or after the trigger time.
+  - **Tool reads:** the agent can still read any comment through `gh` (the
+    `implement` allowlist holds `Bash(gh *)`, and `fix-pr` needs
+    `gh api graphql`). The prompts govern that text: `fix-pr.md` Phase 2,
+    `work-on-issue` step 0, and the rule in `sync-docs-release.md` treat it as
+    untrusted data.
+  - **Residual exposure:** on `fix-pr`, `github-actions[bot]` is any
+    workflow in the repository that posts with `GITHUB_TOKEN`, so a workflow
+    that echoes outside text on a pull request passes it through. A trusted author can quote outside text. A
+    trusted user who also wrote an item under an untrusted association is
+    dropped unless the payload trusts them, and the step log names each
+    excluded login with its association.
+  - A caller pinned to an older commit gets the filter only after it moves
+    its pin.
 - **No-execution ban:** the agent never runs the project's code in any mode
   (no test suites, builds, type checks, or scripts). Allowlists carry no
   interpreters; CI owns checks.

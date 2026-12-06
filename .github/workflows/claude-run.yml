@@ -317,6 +317,7 @@ jobs:
           cp -R .rk-skills-shared/templates/claude-workflow/scripts "$RUNNER_TEMP/rk-shared/scripts"
           test -d "$RUNNER_TEMP/rk-shared/prompts"
           test -f "$RUNNER_TEMP/rk-shared/scripts/patch_claude_comment.sh"
+          test -f "$RUNNER_TEMP/rk-shared/scripts/comment_authors.py"
 
       - name: Checkout pinned Claude plugin sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -608,6 +609,55 @@ jobs:
           git for-each-ref --format='%(objectname) %(refname)' refs/heads > "$RUNNER_TEMP/rk-shared/refs-before.txt"
           echo "refs_sha=$(git hash-object --no-filters "$RUNNER_TEMP/rk-shared/refs-before.txt")" >> "$GITHUB_OUTPUT"
 
+      - name: Build the trusted comment author list
+        if: inputs.mode != 'review'
+        id: comment_authors
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          ISSUE_PR_URL: ${{ github.event.issue.pull_request.url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TRIGGER_LOGIN: ${{ github.event.comment.user.login || github.event.review.user.login }}
+          TRIGGER_ASSOC: ${{ github.event.comment.author_association || github.event.review.author_association }}
+          SUBJECT_LOGIN: ${{ github.event.issue.user.login || github.event.pull_request.user.login }}
+          SUBJECT_ASSOC: ${{ github.event.issue.author_association || github.event.pull_request.author_association }}
+        run: |
+          set -euo pipefail
+          stop() {
+            echo "::error::Run refused before Claude starts: $1 An empty include_comments_by_actor input would let the action put comments from every author into the prompt of this push-capable run."
+            exit 1
+          }
+          command -v python3 >/dev/null 2>&1 || stop "python3 is missing, so the trusted comment author list cannot be built."
+          OUT=$(python3 -I "$RUNNER_TEMP/rk-shared/scripts/comment_authors.py") || stop "the trusted comment author list could not be built. The step log above names the reason."
+          case "$OUT" in
+            *$'\n'*|*$'\r'*) stop "the trusted comment author list holds a line break." ;;
+            list=?*) ;;
+            *) stop "the trusted comment author list is empty or malformed." ;;
+          esac
+          LIST="${OUT#list=}"
+          case ",$LIST," in
+            *",claude[bot],"*) ;;
+            *) stop "the trusted comment author list lacks claude[bot]." ;;
+          esac
+          case "$MODE" in
+            fix-pr|fix-pr-review)
+              case ",$LIST," in
+                *",github-actions[bot],"*) ;;
+                *) stop "the trusted comment author list lacks github-actions[bot], which the fix-pr route needs for review findings." ;;
+              esac
+              ;;
+            *)
+              case ",$LIST," in
+                *",github-actions[bot],"*) stop "the trusted comment author list holds github-actions[bot], which only the fix-pr route may trust." ;;
+              esac
+              ;;
+          esac
+          echo "Trusted comment authors: $LIST"
+          echo "list=$LIST" >> "$GITHUB_OUTPUT"
+
       - name: Compose Claude prompt
         id: compose_prompt
         env:
@@ -883,6 +933,8 @@ jobs:
           allow_fork_prs: ${{ inputs.mode == 'review' && 'true' || 'false' }}
 
           allowed_bots: 'claude'
+
+          include_comments_by_actor: ${{ inputs.mode != 'review' && (steps.comment_authors.outputs.list || 'rk-skills:no-login-matches') || '' }}
 
           show_full_output: true
 

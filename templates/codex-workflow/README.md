@@ -166,6 +166,18 @@ this table, as `claude-run.yml` does for Claude.
   `implement` route arrives on a pull request event. That step protects a
   `codex.yml` copy that is not up to date, because `codex-run.yml` is fetched
   from `@main` at run time.
+- **No other author's comment enters the prompt.** The `Compose the Codex
+  prompt` step writes only the body of the event that started the run
+  (`TRIGGER_BODY`: the comment, review, or opened issue), between two random
+  `RK_TRIGGER_` marker lines that mark it as untrusted data. `codex.yml`
+  `classify` admits that event only from an `OWNER`, `MEMBER`, or
+  `COLLABORATOR` author. The `pr-metadata.json` file is staged on the review
+  route only and holds no comments. So Codex needs no comment author filter,
+  unlike the Claude template, which filters the comments that its action puts
+  in the prompt. On a write route the agent has network access and the App
+  token, so it can still read any comment through `gh`. The prompts govern
+  that text: `fix-pr.md` Phase 2, `work-on-issue` step 0, and the rule in
+  `sync-docs-release.md` treat it as untrusted data.
 - **No-execution ban:** the agent never runs the project's code; CI owns checks.
 - **Fail-closed routing:** ambiguity classifies as read-only review; untrusted
   issue or PR authors never reach a push-capable route; an unset
