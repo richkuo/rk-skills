@@ -63,14 +63,28 @@ echo 0 > "$RUN/bytes"
 
 ## 5. Parse the result
 
-Sections 5 and 6 run after every run; a zero exit never skips the result read, the substitution comparison, or the `model unverified` record.
+Sections 5 and 6 run after every run; a zero exit never skips the result read, the served-model read, the substitution comparison, or the model record.
 
-- Codex: `$RESULT` is the final message; `$EVENTS` has one JSON event per line. Cursor: `$RESULT` has one JSON event per line; the final text is the `result` field of the last `type` `result` line (none means no final message), and the `type` `system` init line's `model` is the serving model's display name. A model the output names is the record; an output naming none (the usual Codex case) records `model unverified`.
+- Codex: `$RESULT` is the final message; `$EVENTS` has one JSON event per line. Cursor: `$RESULT` has one JSON event per line; the final text is the `result` field of the last `type` `result` line (none means no final message), and the `type` `system` init line's `model` is the serving model's display name. A model the output names is the record.
+- **Codex served model.** The `--json` events name no model. Codex writes a session log for each thread, `rollout-*-<thread id>.jsonl` under `${CODEX_HOME:-$HOME/.codex}/sessions/`, with one `token_usage_record` line per model response that carries a `model` field, and a `model_reroute` event when the run moves to another model. Write this script to `$RUN/served-model.sh` and run `sh "$RUN/served-model.sh" "$EVENTS" "$STDERR"` after every Codex run. The shim never passes `--ephemeral`, so the log exists for every run that started a thread.
+
+```sh
+EVENTS=$1
+STDERR=$2
+TID=$(jq -R -r 'fromjson? | select(.type == "thread.started") | .thread_id // empty' "$EVENTS" 2>/dev/null | head -1)
+[ -n "$TID" ] || { echo "UNVERIFIED no thread.started event"; exit 0; }
+LOG=$(find "${CODEX_HOME:-$HOME/.codex}/sessions" -type f -name "rollout-*-$TID.jsonl" 2>/dev/null | head -1)
+[ -n "$LOG" ] || { echo "UNVERIFIED no session log for thread $TID"; exit 0; }
+grep -i 'model rerouted' "$STDERR" 2>/dev/null | head -3 | cut -c1-200 | sed 's/^/REROUTE stderr: /'
+jq -R -r 'fromjson? | if .type == "event_msg" and .payload.type == "model_reroute" then "REROUTE \(.payload | tojson | .[0:200])" elif .type == "token_usage_record" then "SERVED \(.payload.model // "none")" else empty end' "$LOG" | sort | uniq -c
+```
+
+- Read its lines against the requested id. Any `REROUTE` line, or a `SERVED` value other than the requested id, is a substitution under section 6: the output's model is the rerouted target or the other `SERVED` value. When every `SERVED` line names the requested id and no `REROUTE` line prints, record `model logged` beside the id. An `UNVERIFIED` line, or no `SERVED` line, records `model unverified`. The `model logged` record states what Codex wrote for each response. It is no provider attestation, so a report names it as logged.
 - A non-zero exit is a failure. Before any retry, check for landed work: build, a `<prefix>/issue-<N>-*` remote branch or an open PR closing the issue; fix pass, a head commit newer than the pre-run head or a new disposition comment. Landed work is a completed pass: verify it (section 8) and never re-run. Else retry once with the same inputs; a second failure blocks, quoting the last lines of `$STDERR`.
 
 ## 6. Substitution check
 
-Compare the output's model with the requested id; compare a Cursor display name with the name `agent --list-models` prints beside the id (`cursor-grok-4.6-low - Grok 4.6 Low`). A different model is a substituted work product: adopt it only with the substitution named in the summary, flags, and footer, and never present it as the stamped model's build. No named model: record `model unverified` beside the requested id.
+Compare the output's model with the requested id; compare a Cursor display name with the name `agent --list-models` prints beside the id (`cursor-grok-4.6-low - Grok 4.6 Low`). A different model is a substituted work product: adopt it only with the substitution named in the summary, flags, and footer, and never present it as the stamped model's build. A Codex session log that names only the requested id: record `model logged` beside it (section 5). No named model: record `model unverified` beside the requested id.
 
 ## 7. Attribution
 
