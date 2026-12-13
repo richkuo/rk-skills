@@ -1,6 +1,6 @@
 ---
 name: astra-validate
-description: Validates a GitHub issue with Astra on the Codex CLI. It runs the validate-issue procedure as a read-only Codex CLI pass on Astra 6.3 at high, with the session as the driver, and relays the verdict to the main agent for presentation and any follow-on action. Owns the procedure that sol-validate and codex-validate reuse. Use for "/astra-validate", "astra validate" with an issue, or "validate this with astra".
+description: Validates a GitHub issue with Astra on the Codex CLI. It runs the validate-issue procedure as a read-only Codex CLI pass on Astra 6.3 at high, with the session as the driver, and relays the verdict to the main agent for presentation and any follow-on action. sol-validate and codex-validate reuse it. Use for "/astra-validate", "astra validate" with an issue, or "validate this with astra".
 ---
 
 # astra-validate
