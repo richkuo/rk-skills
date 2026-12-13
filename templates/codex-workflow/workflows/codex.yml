@@ -105,7 +105,7 @@ jobs:
           FLOW=""
           if [ "$EVENT_NAME" = "issue_comment" ] && [ -z "$PR_URL" ] && [ "$DOCS_RELEASE_ENABLED" = "true" ]; then
             for cand in create-release sync-docs; do
-              if printf '%s' "$STRIPPED" | grep -qiE "(^|(\r?\n))[[:space:]]*@codex([[:space:]]+(sol|terra|luna|mini|codex|spark))?[[:space:]]+${cand}([[:space:]]|\$)"; then
+              if printf '%s' "$STRIPPED" | grep -qiE "(^|(\r?\n))[[:space:]]*@codex([[:space:]]+(sol|astra|terra|luna|mini|codex|spark))?[[:space:]]+${cand}([[:space:]]|\$)"; then
                 FLOW="$cand"
                 break
               fi
@@ -157,7 +157,7 @@ jobs:
               *)
                 KEYWORD=$(printf '%s' "$STRIPPED" | tr -d '\r' \
                   | sed -n 's/^[[:space:]]*@codex[[:space:]]\{1,\}//p' | head -n 1 \
-                  | awk '{ if (tolower($1) ~ /^(sol|terra|luna|mini|codex|spark)$/) { print $2 } else { print $1 } }' \
+                  | awk '{ if (tolower($1) ~ /^(sol|astra|terra|luna|mini|codex|spark)$/) { print $2 } else { print $1 } }' \
                   | tr '[:upper:]' '[:lower:]')
 
                 if [ "$KEYWORD" = "review" ]; then

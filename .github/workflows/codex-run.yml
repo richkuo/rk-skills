@@ -13,7 +13,7 @@ on:
         type: string
         default: ''
       model:
-        description: 'Model shorthand from the @codex invocation (sol, terra, luna, mini, codex, or spark); anything else selects the default'
+        description: 'Model shorthand from the @codex invocation (astra, sol, terra, luna, mini, codex, or spark); anything else selects the default'
         required: false
         type: string
         default: ''
@@ -163,11 +163,12 @@ jobs:
             MODEL_ID="$MODEL_ID_IN"
           else
             case "$(printf '%s' "$MODEL_SHORT" | tr '[:upper:]' '[:lower:]')" in
+              astra)       MODEL_ID="gpt-6.3-astra" ;;
               sol)         MODEL_ID="gpt-6.2-sol" ;;
               terra)       MODEL_ID="gpt-5.6-terra" ;;
               luna|mini)   MODEL_ID="gpt-5.6-luna" ;;
               codex|spark) MODEL_ID="gpt-5.3-codex-spark" ;;
-              *)           MODEL_ID="gpt-6.2-sol" ;;
+              *)           MODEL_ID="gpt-6.3-astra" ;;
             esac
           fi
           ID_RE='^[A-Za-z0-9][A-Za-z0-9._:@/-]*(\[[A-Za-z0-9]+\])?$'
