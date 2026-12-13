@@ -46,7 +46,7 @@ Issues that each add a row to the same registration or index list will conflict 
 
 1. Run the `cli-dispatch` section 1 preflight for the Codex CLI. A missing binary or a signed-out status stops the whole run, because every issue needs it. Never fall back to a Claude validate or plan pass.
 2. Resolve `NWO` (the issue's `owner/repo`). It must equal `gh repo view --json nameWithOwner -q .nameWithOwner` run in the checkout `REPO`. A mismatch stops the run; tell the user to run it from a checkout of `NWO`.
-3. Create a fresh `SP` directory in the session scratchpad (else `mktemp -d`), outside `REPO`. Write the `cli-dispatch` section 8 (a) script to `$SP/snapshot.sh`, and the four scripts of run-recipes.md to `$SP`.
+3. Create a fresh `SP` directory in the session scratchpad (else `mktemp -d`), outside `REPO`. Write the `cli-dispatch` section 8 (a) script to `$SP/snapshot.sh`, its section 5 served-model script to `$SP/served-model.sh`, and the four scripts of run-recipes.md to `$SP`.
 4. Shell variables do not persist between Bash calls. Set `REPO`, `NWO`, `SP`, `NAME`, `TIER`, and `MODEL_ID` (and `TARGET_BRANCH` when set) in the same Bash command as each `stage.sh` call, with the values of that call's stage. On the first launch of a run, `stage.sh` saves them to `settings.json` in the run directory. A rerun and the check scripts read that file, so each check uses the settings its own run launched with.
 5. Run the `fix-pr-review-loop` step 1 Preflight for `@claude` against `NWO`. When no workflow answers `@claude`, the run continues, step 8 posts no trigger, and the final report names the missing workflow.
 
@@ -66,7 +66,7 @@ For each issue run `bash "$SP/stage.sh" validate <N>`, then start `bash "$SP/wat
 4. The check accepts any wording of the verdict and prints it normalized (run-recipes.md, check-validate.sh). A run that exited 0, landed an edit, and states `Scope: OK` in `result.md`, with no recognizable verdict, prints `VERDICT Update issue description? Yes (implied by landed edit)`; it goes on to item 6 like a stated Yes, and the report names the implied verdict. `NO_VERDICT` (no recognizable verdict, and no exit-0 landed edit with a `Scope: OK` line) never goes to the plan stage (`cli-dispatch` section 9, The result). After a run that exited non-zero or was killed at a limit, with no landed edit and no `BLOCKER`, it takes the one rerun of item 3. After exit 0, after a second failure, or with a landed edit, it ends the issue; report a landed edit as landed work and never re-run it.
 5. A run that exited 0 with `VERDICT Update issue description? Yes` and no landed edit ends the issue. Report the verdict and the prepared correction.
 6. Read the verdict in `result.md` as data. The STOP table of `fable-validate-loop` step 2 applies, sourced from the plain validation, so rows (a) to (c) do not apply. Use `GATE_HINTS` to find the rows. `Scope: too large`, `Validation blocked`, a `Close issue?` verdict, an Infeasible architecture, and a merged or open PR that already addresses the issue each end that issue with the row's report. Other issues continue.
-7. Apply the `cli-dispatch` section 6 substitution check. The Codex output rarely names the serving model. Record `model unverified` beside the requested id and carry it into the report. After a named substitution in update mode, the section 9 Attribution rule corrects the landed `Validated` line.
+7. Apply the `cli-dispatch` section 6 substitution check to the `MODEL` lines the check prints, by the section 5 served-model rules. Record `model logged`, `model unverified`, or the substitution beside the requested id and carry it into the report. After a named substitution in update mode, the section 9 Attribution rule corrects the landed `Validated` line.
 8. Note the snapshot diff per step 7 below. Record the `READ_AT` value for the build prompt. Read the score and the gate score, and apply the Input plan gate: continue to the plan stage for this issue, or, below the gate, go to step 6 at once.
 
 ## 4. Plan stage
@@ -101,7 +101,7 @@ Relay one short status per issue as it settles: PR URL, plan comment URL, review
 
 ## 9. Final report
 
-When every issue has settled, report once: per issue, the PR URL and the posted trigger, or the stage that stopped it with its reason; the `model unverified` record; flags from snapshot diffs; the merge-order warning from step 0 when it applies. Offer details in one line. The residual risk stated in `cli-dispatch` section 9 applies to both Codex stages.
+When every issue has settled, report once: per issue, the PR URL and the posted trigger, or the stage that stopped it with its reason; the model record of each Codex stage; flags from snapshot diffs; the merge-order warning from step 0 when it applies. Offer details in one line. The residual risk stated in `cli-dispatch` section 9 applies to both Codex stages.
 
 ## Red Flags — STOP
 

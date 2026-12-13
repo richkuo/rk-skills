@@ -97,6 +97,6 @@ codex exec -C "$REPO" -m '<model-id>' -c model_reasoning_effort=<tier> \
 
 ## Attribution
 
-- A no-edit pass posts nothing, so no footer; the driver's flags and summary carry the substitution or `model unverified` record.
+- A no-edit pass posts nothing, so no footer; the driver's flags and summary carry the section 5 model record: the substitution, `model logged`, or `model unverified`.
 - After a section 6 substitution in update mode, the driver corrects the landed `Validated` line without reading the body: when a fresh `gh issue view <N> --repo "$NWO" --json updatedAt -q .updatedAt` still equals the after file's, it pipes `gh issue view <N> --repo "$NWO" --json body -q .body | awk -v old='<landed line>' -v new='<corrected line>' '{ l[NR] = $0; t = $0; sub(/\r$/, "", t) } t == old { k = NR } END { for (i = 1; i <= NR; i++) print (i == k ? new : l[i]) }' | gh issue edit <N> --repo "$NWO" --body-file -`, where the corrected line names the output's model. It then reads the last non-blank line again the same way and names the substitution in its report.
 - A changed `updatedAt`, or a last line that is not the corrected line, leaves the landed line for the user, and the report says so.

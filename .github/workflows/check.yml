@@ -29,6 +29,8 @@ jobs:
 
       - run: bun tests/comment-authors.integration.mjs
 
+      - run: bun tests/served-model.integration.mjs
+
   validate-replay:
     runs-on: ubuntu-latest
     timeout-minutes: 30
