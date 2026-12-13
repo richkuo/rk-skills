@@ -19,8 +19,8 @@ The scripts, the prompt templates, and the check scripts are in [run-recipes.md]
 
 | Stage | Default | Runs through |
 |---|---|---|
-| Validate | `Sol 6.2 (Codex CLI, gpt-6.2-sol)` at `high` | `cli-dispatch` section 9 validate pass, update mode |
-| Plan | `Sol 6.2 (Codex CLI, gpt-6.2-sol)` at `high`, a separate Codex run; none below score 75 | `issueplan` in-session mode, on the same read-only shim |
+| Validate | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high` | `cli-dispatch` section 9 validate pass, update mode |
+| Plan | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high`, a separate Codex run; none below score 75 | `issueplan` in-session mode, on the same read-only shim |
 | Build | Opus 5.5, a background subagent, at the score tier below | `work-on-issue` |
 
 - A Codex stage takes a display name plus an explicit model id. `cli-dispatch` section 2 owns the id rules and blocks a name with no id. Before the first launch, check each Codex stage's id and tier against the catalog the Codex CLI reports: `codex debug models | jq -e --arg id "$MODEL_ID" --arg tier "$TIER" 'any(.models[]; .slug == $id and any(.supported_reasoning_levels[]?; .effort == $tier))'`. Any output other than `true`, or a failed command, blocks the run.
