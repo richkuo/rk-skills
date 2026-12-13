@@ -26,6 +26,7 @@ MODEL_DISPLAY_NAMES = {
     "claude-sonnet-5-5": "Claude Sonnet 5.5",
     "claude-fable-5-1": "Claude Fable 5.1",
     "claude-fable-5-2": "Claude Fable 5.2",
+    "gpt-6.3-astra": "GPT-6.3 Astra",
     "gpt-6.2-sol": "GPT-6.2 Sol",
     "gpt-5.6-terra": "GPT-5.6 Terra",
     "gpt-5.6-luna": "GPT-5.6 Luna",

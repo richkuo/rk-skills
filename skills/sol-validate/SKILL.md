@@ -1,11 +1,11 @@
 ---
 name: sol-validate
-description: Validates a GitHub issue with Sol on the Codex CLI. It runs the validate-issue procedure as a read-only Codex CLI pass on Sol 6.2 at high, with the session as the driver, and relays the verdict to the main agent for presentation and any follow-on action. Use for "/sol-validate", "sol validate" with an issue, or "validate this with sol".
+description: Validates a GitHub issue with Astra on the Codex CLI. It runs the validate-issue procedure as a read-only Codex CLI pass on Astra 6.3 at high, with the session as the driver, and relays the verdict to the main agent for presentation and any follow-on action. Use for "/sol-validate", "sol validate" or "astra validate" with an issue, or "validate this with sol" or "validate this with astra".
 ---
 
 # sol-validate
 
-Delegate issue validation to **Sol 6.2 on the Codex CLI**, then act on its verdict in the main agent. The Codex run only validates: it runs in the `cli-dispatch` section 9 no-edit mode and never edits files or the issue. The main agent handles all follow-on actions. This is `fable-validate` with the Codex CLI validate pass in place of the Fable subagent.
+Delegate issue validation to **Astra 6.3 on the Codex CLI**, then act on its verdict in the main agent. The Codex run only validates: it runs in the `cli-dispatch` section 9 no-edit mode and never edits files or the issue. The main agent handles all follow-on actions. This is `fable-validate` with the Codex CLI validate pass in place of the Fable subagent.
 
 The session is the driver named in `cli-dispatch` section 9. **Load the `cli-dispatch` skill and read section 9, the [validate-pass.md](../cli-dispatch/validate-pass.md) file that section 9 points to, and the `cli-dispatch` sections that `validate-pass.md` names, completely before step 1.** That skill owns the shim, the sandbox, the limits, the snapshot guard, the issue check, the read time of record, and the retry rule. Steps 2 and 3 summarize the run limits, the no-edit blockers, the retry rule, and the read-time rule where they apply them. Those summaries are pointers: on any difference, the `cli-dispatch` text wins. `docs/contract-inventory.md` lists this skill on the rows that own those rules.
 
@@ -18,7 +18,7 @@ Same as `validate-issue`:
 - **Nothing**: the issue named, validated, planned, or filed in this session, per validate-issue's input rule; with none, stop and ask. Never pick an issue from a list.
 - Optional `targetBranch`, passed unchanged to `validate-issue`.
 
-**Model and effort.** The default is `Sol 6.2 (Codex CLI, gpt-6.2-sol)` at `high`. A request that names another Codex model or tier replaces it, with a display name plus an explicit model id per `cli-dispatch` section 2. An issue's `Validate model:` stamp is not read.
+**Model and effort.** The default is `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high`. A request that names another Codex model or tier replaces it, with a display name plus an explicit model id per `cli-dispatch` section 2. An issue's `Validate model:` stamp is not read.
 
 ## Steps
 

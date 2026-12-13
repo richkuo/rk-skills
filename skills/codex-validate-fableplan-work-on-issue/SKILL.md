@@ -18,7 +18,7 @@ Same as the base skill, with this stage table:
 
 | Stage | Default | Runs through |
 |---|---|---|
-| Validate | `Sol 6.2 (Codex CLI, gpt-6.2-sol)` at `high` | base skill steps 2 and 3 |
+| Validate | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high` | base skill steps 2 and 3 |
 | Plan | Fable 5.2, a background Plan subagent, at the score tier below; none below score 75 | `fableplan` steps 1 to 4, planning-phase-only, with the step 4 deltas below |
 | Build | Opus 5.5, a background subagent, at the score tier below | base skill step 6, with the step 6 deltas below |
 
