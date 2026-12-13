@@ -100,7 +100,7 @@ Structure: adapt section names to the product. Keep each required item. An item 
 - **Name collision.** When the branch name exists locally or on `origin`, and it is not the branch of the PRD PR that this run continues, never delete or reuse that branch: add the next suffix (`-2`, then `-3`) that exists on neither.
 - **Worktree.** Create it per `work-on-issue` step 1 (its Target, Base, and Create parts), with this branch name in place of the issue branch name. To continue on an existing PR branch, use that step's Resume commands for a local-only or remote-only branch.
 - Run the Self-check, then commit the PRD file, push, and open a PR. Attribution footer on the PRD file itself, the commit, and the PR body. The PR body is a new artifact and uses `Created`. The PRD file footer and the commit use `Created` only when this run creates the PRD file. When the PRD file existed before this run, both use `Updated`.
-- **PR format.** Title type and scope: `docs(prd): <summary>`, for the commit too. The CLAUDE.md Pull Requests section owns the title bracket and the body sections. The PR closes no issue, so take the standalone score from the `validate-issue` step 6 formula. The first review follows that score: a score below 25 selects the Sonnet first review.
+- **PR format.** Title type and scope: `docs(prd): <summary>`, for the commit too. The CLAUDE.md Pull Requests section owns the title bracket and the body sections. The PR closes no issue, so take the standalone score from the `validate-issue` step 6 formula. The first review follows that score: a score below 39 selects the Sonnet first review.
 
 ### 4. Iterate on the same PR
 
