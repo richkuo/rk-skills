@@ -317,8 +317,8 @@ const BANDS = [
 ]
 
 const REVIEW_BANDS = [
-  { name: '0–24', min: 0, max: 24, review: { model: 'sonnet', effort: 'high' } },
-  { name: '25+', min: 25, max: Infinity, review: { model: 'opus', effort: 'high' } },
+  { name: '0–38', min: 0, max: 38, review: { model: 'sonnet', effort: 'high' } },
+  { name: '39+', min: 39, max: Infinity, review: { model: 'opus', effort: 'high' } },
 ]
 
 function hasScore(complexity) {

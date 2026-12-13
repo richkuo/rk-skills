@@ -21,12 +21,12 @@ Volume is even and at most 24, so each band holds exactly one Capability grade, 
 
 ## First review
 
-Each row starts on a band edge, so a moved band edge that a row starts on moves this table too.
+The review boundary at score 39 is an owner decision and is independent of the band table edges, so a moved band edge does not move this table.
 
 | Score | First review | Claude | Codex |
 |---|---|---|---|
-| 0–24 | Sonnet 5.5 · high | `@claude sonnet review` | `@codex luna review` |
-| 25–99, or no score | Opus 5.5 · high | `@claude review` | `@codex review` |
+| 0–38 | Sonnet 5.5 · high | `@claude sonnet review` | `@codex luna review` |
+| 39–99, or no score | Opus 5.5 · high | `@claude review` | `@codex review` |
 
 Bare `@claude review` is the standard review: Opus 5.5 at high, same as `@claude opus review effort:high`. A Fable first review runs only on a stamped `PR review:` line. Blocking re-reviews key to the reviewer that actually ran cycle 1: a heavier one steps down to `@claude review` on the first blocking re-review and stays there (`skills/fix-pr-review/rereview-routing.md`).
 
