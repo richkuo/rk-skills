@@ -54,8 +54,8 @@ function run({ events, stderr = '', log }) {
 }
 
 function record(lines) {
-  if (lines.some((l) => l.startsWith('UNVERIFIED'))) return 'model unverified'
   if (lines.some((l) => /^(\d+ )?REROUTE /.test(l))) return 'substitution'
+  if (lines.some((l) => l.startsWith('UNVERIFIED'))) return 'model unverified'
   const served = lines.filter((l) => /^\d+ SERVED /.test(l)).map((l) => l.replace(/^\d+ SERVED /, ''))
   if (served.length === 0) return 'model unverified'
   if (served.some((m) => m !== REQUESTED)) return 'substitution'
@@ -149,6 +149,22 @@ function repeat(n, f) {
   const out = run({ events: started(tid) })
   check(out.lines.length === 1 && out.lines[0] === `UNVERIFIED no session log for thread ${tid}`, `prints the UNVERIFIED line (${out.lines.join(' | ')})`)
   check(record(out.lines) === 'model unverified', 'records model unverified')
+}
+
+{
+  section = 'stderr reroute with no thread.started event'
+  const out = run({ events: '{"type":"turn.started"}\n', stderr: `warn: model rerouted: ${REQUESTED} -> ${OTHER}\n` })
+  check(out.status === 0, `exit 0 (${out.status})`)
+  check(out.lines.length === 2 && out.lines[0].startsWith('REROUTE stderr: ') && out.lines[1] === 'UNVERIFIED no thread.started event', `prints both lines (${out.lines.join(' | ')})`)
+  check(record(out.lines) === 'substitution', 'records a substitution')
+}
+
+{
+  section = 'stderr reroute with no session log'
+  const tid = '01a00000-0000-7000-8000-00000000fffe'
+  const out = run({ events: started(tid), stderr: `warn: model rerouted: ${REQUESTED} -> ${OTHER}\n` })
+  check(out.lines.length === 2 && out.lines[0].startsWith('REROUTE stderr: ') && out.lines[1] === `UNVERIFIED no session log for thread ${tid}`, `prints both lines (${out.lines.join(' | ')})`)
+  check(record(out.lines) === 'substitution', 'records a substitution')
 }
 
 rmSync(scratch, { recursive: true, force: true })

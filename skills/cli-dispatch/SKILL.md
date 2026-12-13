@@ -71,11 +71,11 @@ Sections 5 and 6 run after every run; a zero exit never skips the result read, t
 ```sh
 EVENTS=$1
 STDERR=$2
+grep -i 'model rerouted' "$STDERR" 2>/dev/null | head -3 | cut -c1-200 | sed 's/^/REROUTE stderr: /'
 TID=$(jq -R -r 'fromjson? | select(.type == "thread.started") | .thread_id // empty' "$EVENTS" 2>/dev/null | head -1)
 [ -n "$TID" ] || { echo "UNVERIFIED no thread.started event"; exit 0; }
 LOG=$(find "${CODEX_HOME:-$HOME/.codex}/sessions" -type f -name "rollout-*-$TID.jsonl" 2>/dev/null | head -1)
 [ -n "$LOG" ] || { echo "UNVERIFIED no session log for thread $TID"; exit 0; }
-grep -i 'model rerouted' "$STDERR" 2>/dev/null | head -3 | cut -c1-200 | sed 's/^/REROUTE stderr: /'
 jq -R -r 'fromjson? | if .type == "event_msg" and .payload.type == "model_reroute" then "REROUTE \(.payload | tojson | .[0:200])" elif .type == "token_usage_record" and (.payload.model | type) == "string" and .payload.model != "" then "SERVED \(.payload.model)" else empty end' "$LOG" | sort | uniq -c
 ```
 
