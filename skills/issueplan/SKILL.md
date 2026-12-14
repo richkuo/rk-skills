@@ -31,6 +31,7 @@ Read acceptance criteria, corrections from `work-on-issue` step 0 trusted author
 - The reader is a separate builder with none of this context. `work-on-issue` step 2 mirrors each numbered step into its tracker and closes a step only when its verify point passes.
 - Trace the behavior through code, callers, and tests read-only, separating existing mechanisms from proposed additions.
 - Plan the absolute-best solution: cost, time, token use, and code volume never narrow the options; only correctness and safety override "best".
+- Choose the best architecture for the whole system and for the features that a known requirement names (the CLAUDE.md/AGENTS.md architecture rule). When that architecture is larger than the task, plan the best design that the task scope allows, add an `Architecture gap` section that names each gap and its proposed follow-up issue, and file nothing.
 - Size the plan to the task, with:
   - Behavior and scope, tied to the acceptance criteria.
   - Affected files, approach, dependencies, and material correctness or safety risks.
