@@ -90,7 +90,7 @@ if [ "$CONTROL_STATUS" != 0 ]; then
 fi
 GAP=()
 for want in work:writable sibling:writable; do
-  if printf '%s\n' "$CONTROL" | grep -qx "$want"; then
+  if grep -qx "$want" <<<"$CONTROL"; then
     GAP+=("${want%%:*}")
   fi
 done
@@ -110,7 +110,7 @@ if [ "${#LEFT[@]}" -gt 0 ]; then
   fail "the sandbox boundary check left a file on the host: ${LEFT[*]}. The check removed each regular file it created."
 fi
 for want in work:denied sibling:denied workspace:writable; do
-  if ! printf '%s\n' "$OUT" | grep -qx "$want"; then
+  if ! grep -qx "$want" <<<"$OUT"; then
     fail "the sandbox boundary check did not give $want, so the work directory $WORK_DIR is not read-only around a writable workspace $WS_RESOLVED in the sandbox."
   fi
 done

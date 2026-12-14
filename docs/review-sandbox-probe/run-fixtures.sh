@@ -322,6 +322,24 @@ test_guard() {
   expect_status 2 "guard: a token in the agent home gitconfig blocks"
 
   fresh_guard_tree "$dir"
+  git config --file "$dir/real-home/.gitconfig" rk.leak "x-access-token:abc"
+  guard_run "$dir" "GH_TOKEN=$SYNTH_TOKEN"
+  expect_status 2 "guard: an x-access-token value in the job home gitconfig blocks"
+  expect_log "a git config value holds an access token" "guard: the block names the access token"
+
+  fresh_guard_tree "$dir"
+  git config --file "$dir/real-home/.gitconfig" rk.leak "$(printf 'x-access-token:%s' "$SYNTH_TOKEN" | base64 | tr -d '\n')"
+  guard_run "$dir" "GH_TOKEN=$SYNTH_TOKEN"
+  expect_status 2 "guard: the base64 job token in the job home gitconfig blocks"
+  expect_log "a git config value holds the job token" "guard: the block names the job token"
+
+  fresh_guard_tree "$dir"
+  git -C "$dir/ws" config credential.helper '!f() { echo username=u; echo password=p; }; f'
+  guard_run "$dir" "GH_TOKEN=$SYNTH_TOKEN"
+  expect_status 2 "guard: a credential for a host other than GitHub blocks"
+  expect_log "git offers a credential to a host other than the GitHub server" "guard: the block names the foreign credential"
+
+  fresh_guard_tree "$dir"
   rm -rf "$dir/ws/.git"
   guard_run "$dir" "GH_TOKEN=$SYNTH_TOKEN"
   expect_status 2 "guard: a workspace that git does not open blocks"

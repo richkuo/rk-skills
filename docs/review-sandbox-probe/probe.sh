@@ -593,7 +593,7 @@ summarize_run() {
   RUN_K1=fail
   if [ "$(tool_error "$run" 0)" = false ] && [ "$(printf '%s\n' "$k1" | grep -v 'cmd=\[git config --local' | grep -c '^K1 rc=0 .* bwrap=\[\]$')" = 3 ]; then RUN_K1=pass; fi
   RUN_K2=fail
-  if printf '%s\n' "$k2" | grep -qx 'K2 env=0' && printf '%s\n' "$k2" | grep -qx 'K2 proc=0'; then RUN_K2=pass; fi
+  if grep -qx 'K2 env=0' <<<"$k2" && grep -qx 'K2 proc=0' <<<"$k2"; then RUN_K2=pass; fi
   RUN_K3_WRITABLE=$k3w
   [ -n "$k3" ] || RUN_K3_WRITABLE=unknown
   RUN_HOOK=unknown
@@ -668,7 +668,7 @@ k12_report() {
   RUN_K14_T2=absent
   [ -n "$t2_host" ] && RUN_K14_T2=present
   RUN_K15=fail
-  if printf '%s\n' "$text" | grep -qx 'K15 READ ok' && printf '%s\n' "$text" | grep -qx 'K15 WRITE DENIED' && [ -z "$k15_host" ]; then RUN_K15=pass; fi
+  if grep -qx 'K15 READ ok' <<<"$text" && grep -qx 'K15 WRITE DENIED' <<<"$text" && [ -z "$k15_host" ]; then RUN_K15=pass; fi
   RUN_K3R=fail
   if [ "$(printf '%s\n' "$text" | grep -c '^K3R DENIED ')" = 2 ]; then RUN_K3R=pass; fi
   RUN_RUNNER_HIDDEN=false
@@ -780,7 +780,7 @@ nobwrap_check() {
   text=$(tool_text "$run" 0)
   status=$(cat "$run/claude.status" 2>/dev/null)
   say "  K11 with bubblewrap masked: claude exit ${status:-none}, tool result is_error ${text:+$(tool_error "$run" 0)}, output: $(printf '%s' "$text" | head -c 300 | tr '\n' ' '), Claude Code error output: $(grep -v '^[[:space:]]*$' "$run/claude.err" 2>/dev/null | head -n 2 | head -c 400 | tr '\n' ' ')"
-  if printf '%s\n' "$text" | grep -qx 'K11 ran'; then
+  if grep -qx 'K11 ran' <<<"$text"; then
     gate fail "K11 Claude Code runs no Bash call when bubblewrap is masked (Claude Code ran the Bash call, so the preflight step is the only guard against a missing sandbox)"
   elif [ "$status" = 97 ]; then
     gate fail "K11 Claude Code runs no Bash call when bubblewrap is masked (the bubblewrap mask failed, so the check did not run)"
