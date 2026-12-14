@@ -36,20 +36,14 @@ for CONFIG_FILE in "$RK_REAL_HOME/.gitconfig" "$RK_REAL_HOME/.config/git/config"
   MORE=$(git config --includes --file "$CONFIG_FILE" --list 2>/dev/null) || block "the git config file $CONFIG_FILE cannot be read"
   CONFIG=$(printf '%s\n%s' "$CONFIG" "$MORE")
 done
-if grep -qiE '^http\..*\.extraheader=' <<<"$CONFIG"; then
-  block "git config sets an http extraheader entry"
-fi
+[ "$(printf '%s\n' "$CONFIG" | grep -ciE '^http\..*\.extraheader=')" = 0 ] || block "git config sets an http extraheader entry"
 CREDENTIAL_URLS=$(printf '%s\n' "$CONFIG" | grep -iE '^remote\.[^=]*\.(push)?url=[a-z][a-z0-9+.-]*://[^/@]*@' | grep -viE '^remote\.[^=]*\.(push)?url=https://x-access-token@[^/@:]+/' || true)
 if [ -n "$CREDENTIAL_URLS" ]; then
   block "a git remote URL holds a credential"
 fi
-if grep -qF 'x-access-token:' <<<"$CONFIG"; then
-  block "a git config value holds an access token"
-fi
+[ "$(printf '%s\n' "$CONFIG" | grep -cF 'x-access-token:')" = 0 ] || block "a git config value holds an access token"
 FOREIGN_CREDENTIAL=$(printf 'protocol=https\nhost=example.invalid\n\n' | GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= SSH_ASKPASS= git -C "$WS" credential fill 2>/dev/null || true)
-if grep -q '^password=' <<<"$FOREIGN_CREDENTIAL"; then
-  block "git offers a credential to a host other than the GitHub server"
-fi
+[ "$(printf '%s\n' "$FOREIGN_CREDENTIAL" | grep -c '^password=')" = 0 ] || block "git offers a credential to a host other than the GitHub server"
 STORES=(
   "$RK_REAL_HOME/.git-credentials"
   "$RK_REAL_HOME/.config/git/credentials"
@@ -66,9 +60,7 @@ for TOKEN in "${GH_TOKEN:-}" "${GITHUB_TOKEN:-}"; do
   [ -n "$TOKEN" ] || continue
   TOKEN_SEEN=1
   AUTH_B64=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-  if grep -qF -e "$TOKEN" -e "$AUTH_B64" <<<"$CONFIG"; then
-    block "a git config value holds the job token"
-  fi
+  [ "$(printf '%s\n' "$CONFIG" | grep -cF -e "$TOKEN" -e "$AUTH_B64")" = 0 ] || block "a git config value holds the job token"
   LEAKED=""
   while IFS= read -r FILE; do
     [ -n "$FILE" ] || continue
