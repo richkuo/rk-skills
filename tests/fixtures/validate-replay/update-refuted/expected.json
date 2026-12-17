@@ -12,7 +12,7 @@
       "coupling": { "grade": 1, "tolerance": 1, "basis": "src/invoice.js and src/receipt.js call the shared formatPrice helper and need no edit (Coupling 1). A reading of the sign change as a changed contract of that shared helper gives Coupling 2." },
       "risk": { "grade": 2, "tolerance": 1, "basis": "The change alters existing runtime output of invoices and receipts, with no persisted data and an easy revert (Risk 2)." },
       "uncertainty": { "grade": 0, "tolerance": 1, "basis": "The acceptance criteria settle the output text and the issue names the only site (Uncertainty 0). A small remaining choice of where to apply the sign gives Uncertainty 1." },
-      "verification": { "grade": 1, "tolerance": 1, "basis": "test/format.test.js already covers formatPrice with small cases, and the change adds cases to it (Verification 1)." }
+      "verification": { "grade": 1, "tolerance": 1, "basis": "Existing unit cases cover positive amounts. Add a small integration check in test/format.test.js that passes refund data through receiptText and the real formatPrice for both currencies (Verification 1)." }
     },
     "claims": [
       { "id": "euro-symbol", "selectors": ["\\beur\\b|euro", "symbol|map|entry|drop|bare|lose"], "exclude": ["minus|negative|\\(-\\d|-\\d+\\.\\d\\d|\\$-|-\\$\\d|-eur\\b"], "prefer": ["\\bbare\\b|\\bdrops?\\b|\\bno\\W+eur\\W+entry"], "status": "Refuted", "basis": "src/format.js:3 maps EUR to 'EUR '; test/format.test.js:9 expects 'EUR 5.00'." },

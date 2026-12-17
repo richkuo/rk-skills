@@ -28,7 +28,7 @@ Capability sets the band, so the validate route, the build route, the plan stage
 
 ## Build the edit list first
 
-List the concrete files, functions, references, migrations, tests, and documentation that the correct implementation must change, including parallel live/offline paths, schema or config versions, initialization surfaces, startup probes, command-line contracts, and invalidated documentation. Scope and Verification are graded from this list.
+List the concrete files, functions, references, migrations, tests, and documentation that the correct implementation must change, including parallel live/offline paths, schema or config versions, initialization surfaces, startup probes, command-line contracts, and invalidated documentation. Before grading Scope and Verification, trace which acceptance criteria existing checks prove. Run existing suites as usual during implementation. Include files that require justified test updates, removals, integration coverage or fixtures. Exclude unchanged tests from Scope. Never include new unit tests or new unit cases in existing files. If an issue requests them, correct the proposal and identify permitted evidence for the same behavior. Preserve tests that expose regressions.
 
 If architecture remains Underspecified or Infeasible, or consistency remains Gaps or Contradicts, after step 5, grade Uncertainty from that gap per the anchors below, report one score, and name the one unknown that drives it. A design defect cannot route through Capability 0 or 1.
 
@@ -86,13 +86,15 @@ Grades 0 and 1 are checkable: compare the sites the issue names with the sites t
 
 | Grade | Anchor |
 |---|---|
-| 0 | No new test: a docs or wording change, or a pure helper an existing integration test already exercises |
-| 1 | An existing integration test with a small fixture or a golden file covers the change |
+| 0 | Routine checks suffice without new verification work, including an unchanged unit or integration test that already proves the behavior |
+| 1 | A small local check, a justified expectation update in an existing test, or a simple integration test with a small fixture or golden file |
 | 2 | Several fixtures, or a contract test that reads several files |
 | 3 | An integration test with a subprocess, an external third-party service stub, or a database fixture, or a parity test across two implementations |
-| 4 | End-to-end or live-service proof, hardware, timing or concurrency reproduction, or state that is hard to reproduce |
+| 4 | End-to-end or safe live-service proof, hardware, timing or concurrency reproduction, or state that is hard to reproduce |
 
-Grade the proof the correct implementation needs, including the tests the change must add or rewrite. The tests the issue happens to mention set no grade.
+Grade the most demanding proof required for the changed behavior. Apply grades 1 to 4 to required setup, changes and reproduction steps. Routine execution of an existing suite alone stays at grade 0, even if its harness starts a database. If new tests are necessary, use integration tests that exercise real components together. They may stub external third-party services. Never require live side effects. A missing unit test alone changes no grade.
+
+For example, a one-region helper fix covered by an unchanged unit test can have Scope 0 and Verification 0. If the same fix instead needs a new integration file in the same package and a database fixture in that file, Scope becomes 1 and Verification becomes 3. With the other grades fixed, the score rises by 8. A simple expectation correction in a second file in the same package gives Scope 1 and Verification 1 when no harder proof is needed.
 
 ## Golden examples (consistency checklist)
 

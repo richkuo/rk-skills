@@ -46,9 +46,9 @@ Axes:
 - Coupling 1 — invoice.js and receipt.js need no edit
 - Risk 2 — existing output changes
 - Uncertainty 0 — the criteria settle the text
-- Verification 1 — test/format.test.js covers the helper
+- Verification 1 — a small receiptText integration check exercises formatPrice with refunds
 **#21: Update issue description? ${decision}** · Complexity: 31/100 — Capability 1 (Risk 2, Uncertainty 0 — output change); Volume 6 (Scope 1, Coupling 1, Verification 1) · plan: ${variant === 'title-floor' ? 'yes' : 'no'} · Scope: OK
-- Remove the EUR step from the Approach.
+- Remove the EUR step from the Approach. Verify refunds through receiptText with the real formatter.
 → Recommend "update issue" to apply the edits above; or "work on issue" to build as-is.`
 }
 
