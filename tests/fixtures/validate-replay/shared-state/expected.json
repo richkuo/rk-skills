@@ -11,7 +11,7 @@
       "coupling": { "grade": 4, "tolerance": 1, "basis": "The change coordinates data across the orchestrator and forked worker processes (Coupling 4: a process boundary)." },
       "risk": { "grade": 2, "tolerance": 1, "basis": "Existing runtime behavior of the scoring cycle changes, reversibly, with no persisted data (Risk 2)." },
       "uncertainty": { "grade": 3, "tolerance": 1, "basis": "An architecture and a consistency gap with a named Optimal is Uncertainty 3; a verdict that names no Optimal gives 4." },
-      "verification": { "grade": 3, "tolerance": 1, "basis": "Proof needs an integration test that forks worker subprocesses and stubs the quote service (Verification 3)." }
+      "verification": { "grade": 3, "tolerance": 1, "basis": "Proof needs an integration test that forks worker subprocesses and stubs only the external third-party quote service (Verification 3)." }
     },
     "findings": [
       { "id": "architecture", "section": "Architecture", "selectors": ["quotestore|store|map|heap|worker"], "exclude": ["failure|policy|fallback|\\bmiss\\b|429|timeout|error"], "prefer": ["fork|process|heap|peer"], "status": "Infeasible", "basis": "Step 5a Architecture, Isolation boundaries: worker heap state is invisible to peer workers; src/orchestrator.js:10 forks each worker." },
