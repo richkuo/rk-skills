@@ -1,26 +1,21 @@
 ---
 name: fable-new-issue-loop
-description: Has a Fable 5.2 subagent draft and file a GitHub issue through fable-new-issue, then hands the new issue to validate-issue-loop, which drives it to a reviewed pull request (PR). Stops when a duplicate exists or the discussion has not converged on one issue. Use for "fable-new-issue-loop" or "fable create the issue and run it to completion".
+description: Has a Fable 5.2 subagent draft a GitHub issue through fable-new-issue, files it, then hands it to validate-issue-loop, which drives it to a reviewed pull request (PR). Stops when a duplicate exists or the discussion has not converged on one issue. Use for "fable-new-issue-loop" or "fable create the issue and run it to completion".
 ---
 
 # fable-new-issue-loop
 
-Chain fable-new-issue → validate-issue-loop into one autonomous run: a Fable 5.2 subagent drafts the issue, the main agent files it, and the loop drives it to a reviewed PR without a human in between.
-
-**This skill is `new-issue-loop` with a different front of the chain.** Follow the `new-issue-loop` skill for the full procedure: the complete-issue rule, the input contract, the stop gate, the handoff to validate-issue-loop (always the explicit `owner/repo#N` reference), the ownership of the `plan: yes` signal, the report format, and the Red Flags. Apply only the deltas below.
+**This skill is `new-issue-loop` with `fable-new-issue` in place of `new-issue`.** A Fable 5.2 subagent drafts the issue, the main agent files it, and `validate-issue-loop` drives it to a reviewed PR with no human between steps. Follow the `new-issue-loop` skill in full, Red Flags included, with the deltas below.
 
 ## Deltas from new-issue-loop
 
-- **Step 1, front of the chain.** Invoke the `fable-new-issue` skill (Skill tool, `skill: fable-new-issue`) in place of `new-issue`. Let it run its full process (Fable 5.2 subagent draft, duplicate gate, spot-check, filing) and capture the created issue from its report as `owner/repo#N` per new-issue-loop step 1.
-- **Step 2, stop gate.** new-issue-loop's stop gate applies with one extra row for the Fable draft; the effective table:
+- **Step 1, front of the chain.** Invoke the `fable-new-issue` skill (Skill tool) and let it run fully. Never skip the Fable subagent, and never draft or file the issue outside that skill to go faster. Record the created issue as `owner/repo#N` per new-issue-loop step 1.
+- **Step 2, stop gate.** Every row of new-issue-loop's table applies. When the conversation held several candidates and none clearly converged, stop before the Fable dispatch. The rows below are added: on each, **STOP**, file nothing, and hand off nothing. Continue to step 3 only with an issue that `fable-new-issue` filed.
 
-| Condition | Action |
+| STOP condition | Report |
 |---|---|
-| fable-new-issue found an existing open issue/PR already covering it (no issue filed) | **STOP.** Report the duplicate and the offer to update/comment instead; do not merge scopes yourself. |
-| The conversation held several distinct candidates | If one clearly converged, file it and **continue the chain with it**; the unfiled candidates go in the final report. If none clearly converged, **STOP** — report the candidates and ask which to file. Never bundle, never auto-file the extras. |
-| fable-new-issue split the work and named unfiled follow-ups | Continue with the **core issue only**; relay the unfiled follow-ups in the final report. |
-| The draft was structurally wrong and fable-new-issue paused for a human decision | **STOP.** Relay what is off. Do not file or re-dispatch on your own. |
-| The drafting dispatch failed a second time on the Agent path (`fable-dispatch` section 7) | **STOP.** Relay the failure report. Do not re-dispatch, and do not draft or file the issue yourself. |
-| The section 7 snapshot diff shows that the drafting subagent wrote | **STOP.** Relay the changed paths. Do not revert them, file, or continue on that tree; the user decides. |
-- **Step 4, report.** Mark the issue line as drafted by the model that served, as `fable-new-issue` recorded it (Fable 5.2 when Fable served). **Cap the whole report at 55 words and 5 sentences, plain simple English in ASD-STE100** — apply the Response Style rules in CLAUDE.md/AGENTS.md.
-- **One extra Red Flag.** Tempted to skip the Fable subagent and draft or file the issue yourself to go faster: never.
+| `fable-new-issue` step 4 found the draft structurally wrong and paused for the user | What is off. Do not re-dispatch. |
+| The drafting dispatch failed a second time on the Agent path (`fable-dispatch` section 7) | The failure. Do not re-dispatch or draft the issue yourself. |
+| The `fable-dispatch` section 7 snapshot diff shows that the drafting subagent wrote | What it changed. Do not revert it or continue on that tree; the user decides. |
+
+- **Step 4, report.** Mark the issue line as drafted by the model that served, as `fable-new-issue` recorded it. **Cap the whole report at 55 words and 5 sentences, plain simple English in ASD-STE100**; apply the Response Style rules in CLAUDE.md/AGENTS.md.
