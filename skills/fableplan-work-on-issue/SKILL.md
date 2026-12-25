@@ -6,26 +6,10 @@ description: >-
 
 # fableplan-work-on-issue
 
-Chain fableplan → work-on-issue into one autonomous run: Fable 5.2 plans the implementation for a GitHub issue (plan posted to the issue), then work-on-issue implements that plan in an isolated worktree and opens a PR that closes the issue.
+Chain fableplan → work-on-issue into one autonomous run: Fable 5.2 plans a GitHub issue and posts the plan on it, then work-on-issue builds that plan and opens a PR that closes the issue.
 
-It is **fableplan-loop with the review loop removed**: the handoff goes to `work-on-issue`, which ends at the open PR. It has no `validate-issue` step and no score gate: fableplan always runs.
+This is **fableplan-loop with the review loop removed**. Read [fableplan-loop](../fableplan-loop/SKILL.md) completely and follow all of it (introduction, Input, steps 0 through 3, Red Flags), reading `work-on-issue` for `work-on-issue-loop`, with these changes:
 
-## Input
-
-Same as fableplan-loop's Input section, including the required issue, the `owner/repo#N` record, and the optional `targetBranch`.
-
-## Steps
-
-Follow **fableplan-loop steps 0 through 3** with these changes:
-
-- **Step 1 (fableplan):** instruct fableplan to use the harness suffix `fableplan-work-on-issue` in the posted comment's attribution footer.
-- **Step 2 (handoff):** invoke the `work-on-issue` skill instead of `work-on-issue-loop` (Skill tool, `skill: work-on-issue`). The explicit `owner/repo#N` pass-through and the plan pointers (scratchpad file and posted issue comment) apply unchanged, and deviations follow `work-on-issue` step 2's plan-deviation policy, each named in the PR body. work-on-issue runs its full process and ends at the open PR. **Requesting review is out of scope for this skill.** If the user wants the PR driven through review to convergence, point them at `fableplan-loop`, `validate-fableplan-loop`, or a separate `fix-pr-review-loop` run; do not trigger review here.
-- **Step 3 (report):** in place of fableplan-loop's terminal-state list, relay work-on-issue's final summary (the worktree/branch, what was implemented, the verification result, the commit SHA, the PR URL, and that it closes the issue), prefixed with one line covering the head of the chain: plan posted (comment URL). If work-on-issue stopped at one of its own gates instead of opening a PR, report why it stopped; never imply a PR exists when it does not. **Cap the whole report at 55 words and 5 sentences, plain simple English in ASD-STE100**; apply the Response Style rules in CLAUDE.md/AGENTS.md.
-
-## Red Flags — STOP
-
-fableplan-loop's Red Flags table applies, reading "work-on-issue" for "work-on-issue-loop", with one change: its review row inverts.
-
-| Situation | Action |
-|---|---|
-| Tempted to trigger `@claude` review or loop on the PR after it opens | Do not; this skill ends at the open PR. Point the user at fableplan-loop or fix-pr-review-loop if they want review driven to convergence |
+- **Step 1 (fableplan):** the harness suffix is `fableplan-work-on-issue`.
+- **Step 2 (handoff):** invoke `work-on-issue` (Skill tool) with the same `owner/repo#N`, plan pointers, and deviation instruction. The run ends at the open PR. **Never request or trigger a review here**, and ignore the Red Flags row that says to continue into review. If the user wants the PR driven through review, point them at `fix-pr-review-loop` for the open PR, or at `fableplan-loop` or `validate-fableplan-loop` for a full run.
+- **Step 3 (report):** in place of the review results and terminal states, relay work-on-issue's final summary, prefixed with one line for the head of the chain: plan posted (comment URL). If work-on-issue stopped at one of its own gates, report why; never imply a PR exists when it does not. **Cap the whole report at 55 words and 5 sentences, plain simple English in ASD-STE100**; apply the Response Style rules in CLAUDE.md/AGENTS.md.
