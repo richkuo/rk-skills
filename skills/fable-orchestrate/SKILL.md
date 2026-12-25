@@ -1,11 +1,11 @@
 ---
 name: fable-orchestrate
-description: Decomposes a task under a Fable 5.2 orchestrator that delegates implementation to Sonnet 5.5 workers, reviews each result, merges the work into one branch, and takes a binding verdict from a fresh Fable reviewer. Use for "/fable-orchestrate", "fable-orchestrate" with a task, or "orchestrate this with fable".
+description: Decomposes a task under a Fable 5.2 orchestrator that delegates implementation to Sonnet 5.6 workers, reviews each result, merges the work into one branch, and takes a binding verdict from a fresh Fable reviewer. Use for "/fable-orchestrate", "fable-orchestrate" with a task, or "orchestrate this with fable".
 ---
 
 # fable-orchestrate
 
-Run an ad-hoc task with **Fable 5.2 as orchestrator** and **Sonnet 5.5 workers**. You own decomposition, specs, every accept/reject decision, integration, and the PR; workers own only the mechanical implementation of their piece. Issue-based milestone work with Execution blocks uses `milestone-workflow`.
+Run an ad-hoc task with **Fable 5.2 as orchestrator** and **Sonnet 5.6 workers**. You own decomposition, specs, every accept/reject decision, integration, and the PR; workers own only the mechanical implementation of their piece. Issue-based milestone work with Execution blocks uses `milestone-workflow`.
 
 **Input:** a task description in prose; if none is obvious, ask what to orchestrate.
 
