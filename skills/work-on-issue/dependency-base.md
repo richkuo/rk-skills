@@ -4,7 +4,7 @@ Read only when `baseRefs` is supplied. These checks extend work-on-issue step 1 
 
 ## Validate every pin
 
-Reject an empty list, duplicate PR numbers or refs, non-positive PR numbers, and SHAs that are not full object IDs. Each ref must pass the step 1 target rules (regex, no `..`, no `refs/` prefix, `git check-ref-format --branch`) and must not name the target or default branch.
+Reject an empty list, duplicate PR numbers or refs, non-positive PR numbers, and SHAs that are not full object IDs. Each ref must pass the step 1 Target ref rules and must not name the target or default branch.
 
 For each PR, read its state, base, head repository and owner, head ref, and head commit through GitHub. Require the intended repository, the recorded target as PR base, and exact `ref` and `sha` matches. A closed unmerged PR blocks. A merged PR passes only if its pinned commit is already an ancestor of the fetched target; otherwise the caller must refresh the inputs.
 
