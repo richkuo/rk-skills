@@ -72,7 +72,7 @@ Read [github-issue-format](../github-issue-format/SKILL.md): it owns the title, 
 Created with LLM: <current model> | <effort> | Harness: <harness>
 ```
 
-File with `gh issue create --repo "$REPO" --title "[C<score>] <title>" --body-file <body-file>`. Add `--label` or `--assignee` only when the repo visibly uses them (`gh label list --repo "$REPO"`) and the fit is unambiguous.
+Write the full title, `[C<score>] <title>`, on one line of its own file with the file-writing tool, as with the body: a title typed into a shell command can run its own backticks or `$(...)` as code. File with `gh issue create --repo "$REPO" --title "$(cat <title-file>)" --body-file <body-file>`. Add `--label` or `--assignee` only when the repo visibly uses them (`gh label list --repo "$REPO"`) and the fit is unambiguous.
 
 ### 7. Report
 
