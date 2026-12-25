@@ -227,7 +227,7 @@ function subagentReview(prefix, issue, fixOverrides = {}) {
 
 const BUILD_ROUTES = [
   { name: 'native', prefix: 'cc/', ex: {} },
-  { name: 'codex', prefix: 'codex/', ex: { model: 'codex', build_model_name: 'Luna', cli_model: 'gpt-5.6-luna' } },
+  { name: 'codex', prefix: 'codex/', ex: { model: 'codex', build_model_name: 'Luna', cli_model: 'gpt-6-luna' } },
   { name: 'cursor', prefix: 'cursor/', ex: { model: 'cursor', build_model_name: 'Grok', cli_model: 'cursor-grok-4.6-high' } },
 ]
 
@@ -310,7 +310,7 @@ check(rankRules.size === 1, `the rank rule differs across recipients (${rankRule
 
 const VALIDATE_ROUTES = [
   { name: 'native validate', ex: {} },
-  { name: 'codex validate', ex: { validate_model: 'codex', validate_model_name: 'Astra', validate_cli_model: 'gpt-6-astra', validate_effort: 'high' } },
+  { name: 'codex validate', ex: { validate_model: 'codex', validate_model_name: 'Astra', validate_cli_model: 'gpt-6.3-astra', validate_effort: 'high' } },
 ]
 const CLOSURE_REASON = 'Close recommended (Completed): every acceptance criterion already holds'
 const INVALID_CASES = [

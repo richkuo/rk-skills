@@ -165,9 +165,9 @@ jobs:
             case "$(printf '%s' "$MODEL_SHORT" | tr '[:upper:]' '[:lower:]')" in
               astra)       MODEL_ID="gpt-6.3-astra" ;;
               sol)         MODEL_ID="gpt-6.2-sol" ;;
-              terra)       MODEL_ID="gpt-5.6-terra" ;;
-              luna|mini)   MODEL_ID="gpt-5.6-luna" ;;
-              codex|spark) MODEL_ID="gpt-5.3-codex-spark" ;;
+              terra)       MODEL_ID="gpt-6.1-terra" ;;
+              luna|mini)   MODEL_ID="gpt-6-luna" ;;
+              codex|spark) MODEL_ID="gpt-6.2-sol" ;;
               *)           MODEL_ID="gpt-6.3-astra" ;;
             esac
           fi
