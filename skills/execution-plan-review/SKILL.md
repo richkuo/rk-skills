@@ -7,38 +7,60 @@ description: Renders the assignment table from the Execution blocks of a milesto
 
 Show a milestone's per-issue ordering and execution assignments as one table, take the user's revisions, and sync the GitHub issues, which are the source of truth. `milestoneplan` is the read-only view of this table; it routes Execution-block fixes here.
 
+## Routing rules
+
+`validate-issue` [routing.md](../validate-issue/routing.md) owns every band default, override, clamp, and accepted model spelling. Read it with the step 1 fetch and apply it to each cell and each revision. The milestone pipeline (`workflows/milestone-pipeline.js`) adds these rules:
+
+- `max` is a Codex CLI-only tier: a Cursor CLI build or a Claude validate runs it at `xhigh`.
+- A validate pass never runs on the Cursor CLI, because Cursor has no write boundary. Such a stamp blocks the issue.
+- Only `Luna (Codex CLI)`, `Astra (Codex CLI)`, and `Grok (Cursor CLI)` resolve a default model id. Every other external name needs `<Name> (<harness>, <model-id>)`.
+
 ## Steps
 
-### 1. Render the table from the issues, not from memory
+### 1. Render the table from the issues
 
-Fetch every milestone issue (`gh issue list --milestone "<title>" --json number,title,body`, with the title quoted) and parse the `## Execution` blocks (read a legacy `fableplan first:` line as `plan first:`, and write back only `plan first:`):
+Fetch every milestone issue on each render (`gh issue list --milestone "<title>" --limit 500 --json number,title,body`, with the title quoted) and parse the `## Execution` blocks (read a legacy `fableplan first:` line as `plan first:`, and write back only `plan first:`):
 
 | Issue | C | Depends on | Runs after | Build model | Effort | Validate | plan first? | Plan |
 |---|---|---|---|---|---|---|---|---|
 
-Cell rules:
-- **Validate** is the effective `<model> · <effort>` the pipeline dispatches. The model comes from the `[C<score>]` band (a missing prefix routes as band 3) unless a `Validate model:` line stamps `Fable 5.2` (any Fable version), `Opus 5.5`, or `<Name> (Codex CLI[, <model-id>])`; the effort is the band default unless a `Validate effort:` line stamps one. The `validate-issue` `routing.md` band table is the authority; do not restate it. Show a stamp as `Fable 5.2 · low (stamped; band Opus 5.5 · high)` or `Astra · low (Codex CLI, gpt-6-astra; stamped; band Opus 5.5 · high)`, and a clamp as `Opus 5.5 · high (stamped low → high: low is a Fable-only tier)`. Only `low` clamps on an Opus validate; `medium` runs as stamped. When the user gives a skip list (issue numbers, or "all", they plan to pass to `milestone-workflow` as `skipValidate`), a listed issue shows `skipped (run arg)` when no open in-milestone predecessor (`Depends on` or `Runs after`), missing `[C..]` prefix, or missing Execution block predicts a fallback; otherwise it keeps the route with `(listed; validates: <reason>)`. Add one note line that the run checks the evidence, the edit history, and the base branch at run time, and validates any issue that fails a check. The skip list is a run arg: never write it into an issue.
-- **Effort** shows the tier the pipeline runs. A Claude build runs only at `high`, so a Claude row stamped any other tier shows the clamp, e.g. `high (stamped xhigh → high: Claude builds run at high only)`, the same way `milestoneplan` shows it. A Codex CLI or Cursor CLI build shows its stamped tier.
-- **Plan** shows `<model> · <effort>` on `plan first: Yes` issues: the model defaults to `Opus 5.5` below `[C90]` and to `Fable 5.2` at `[C90]` or higher or with a missing prefix; an Opus 5.5 plan defaults to `high`; an Opus plan stamped `xhigh` shows the clamp, `high (stamped xhigh → high: a plan stage never runs at xhigh)`; a Fable plan runs at `high` at `[C90]` or higher or with a missing prefix and at `medium` below `[C90]`, and a stamped `Plan effort:` on it shows `<tier> (stamped <stamp>, ignored: a Fable plan tier follows the score)`; a stamped `Plan model:` or `Plan effort:` line shows its value with ` (stamped)`. On a `No` issue show `—` only when no line is stamped; any stamped line, a default value included, shows as `<stamp> (inert — no plan stage runs)`.
-- An absent ordering field shows as `missing`, never `none`.
+**Effort**, **Validate** (`<model> · <effort>`), and **Plan** (`<model> · <effort>`) show the route the milestone pipeline runs, with a parenthetical for a clamp and for each optional Validate or Plan stamp:
 
-Then add 2–3 sentences on the pattern (dominant bands, which issues plan first at score ≥ 75, the review trigger) as a sanity check against the `validate-issue` `routing.md` band table.
+- Stamped Plan value: `(stamped)`. Stamped Validate: `Astra · low (Codex CLI, gpt-6-astra; stamped; band <model> · <effort>)`.
+- Clamped: `high (stamped xhigh → high: Claude builds run at high only)`, with the reason for that clamp.
+- `Plan effort:` on a Fable plan: `<tier> (stamped <stamp>, ignored: a Fable plan tier follows the score)`.
+- Any `Plan model:` or `Plan effort:` line on a `plan first: No` issue, a default value included: `<stamp> (inert — no plan stage runs)`. With no such line, show `—`.
+- An absent ordering field: `missing`, never `none`.
+
+When the user gives a skip list (issue numbers, or "all", they plan to pass to `milestone-workflow` as `skipValidate`), the Validate cell of a listed issue shows `skipped (run arg)` when no open in-milestone predecessor (`Depends on` or `Runs after`), missing `[C..]` prefix, or missing Execution block predicts a fallback; otherwise it keeps the route with `(listed; validates: <reason>)`. Add one note line that the run checks the evidence, the edit history, and the base branch at run time, and validates any issue that fails a check. The skip list is a run arg: never write it into an issue.
+
+Then add 2–3 sentences on the pattern: dominant bands, which issues plan first, the review trigger, and any departure from the band table.
 
 ### 2. Take revisions
 
-- Shorthand: "11 should be medium", "12 depends on 8 and 9", "13 runs after 12", "clear 14's dependencies", "plan 17 at medium", "validate 271 at medium". Resolve row-vs-issue ambiguity against the table just shown; confirm in half a sentence when still ambiguous. A bare effort revision means the **build** effort; confirm in half a sentence when the issue also has a plan stage.
-- External CLI builds ("build 275 with luna on codex at max", "277 grok on cursor high", "278 on cursor with cursor-grok-4.6-high") write `- **Build model:** <Name> (Codex CLI)` or `<Name> (Cursor CLI)`, with `, <model-id>` inside the parenthetical when the user names an id, and the tier to `Effort:`. `max` is a Codex CLI-only tier: write a Cursor `max` as `xhigh`. A Claude build runs only at `high`, so write every other tier on a Claude build, Fable included, as `high`; say the clamp applied.
-- "validate <n> at <tier>" writes `- **Validate effort:** <tier>`; "validate <n> with fable" or "validate <n> with fable at low" writes `- **Validate model:** Fable 5.2` (or `Opus 5.5`) plus any tier; "validate 20 with astra on codex at low" writes `- **Validate model:** Astra (Codex CLI, <model-id>)` with the id the user names and `- **Validate effort:** low` (`low` to `max`); "plan <n> at <tier>" and "plan <n> with fable" or "plan <n> with opus" follow the plan effort and plan model rows in the failure-mode table. A revision that names the band default for that stage removes the line instead of stamping it; say so. A milestone-wide revision ("every Fable validate at medium", "all plans at medium", "validate both with fable on low") applies, in one batch, to every issue whose stage runs on that model after the batch.
-- **Push back once when a revision conflicts with the score band** (`validate-issue` `routing.md` / `prd-to-issues`): plan below score 75, or dropping below Opus on a money/security/irreversible-deletion issue. Give one recommendation with the reason; the user decides.
-- Batch revisions; do not round-trip to GitHub per message.
-- A Plan effort revision on a `plan first: No` issue is inert. Say so once and drop it, or ask whether they meant to turn plan on. A flip to `Yes` plans on the score default (Opus 5.5 at `high` below `[C90]`, Fable 5.2 at `high` at `[C90]` or higher) unless the same batch stamps a `Plan model:` or `Plan effort:` line. A flip `Yes` → `No` on an issue with a `Plan model:` or `Plan effort:` line strips every such line during write-back; say which lines you dropped. Offer once to strip any inert stamp already on an issue instead of silently carrying it forward.
+Batch revisions; do not round-trip to GitHub per message. Resolve row-vs-issue ambiguity against the table just shown, and confirm in half a sentence when still ambiguous.
+
+| Shorthand | Line to write |
+|---|---|
+| "11 should be medium" (a bare effort means the **build** effort; confirm when the issue also has a plan stage) | `Effort:` |
+| "build 275 with luna on codex at max", "278 on cursor with cursor-grok-4.6-high" | `- **Build model:** <Name> (Codex CLI[, <model-id>])` or `<Name> (Cursor CLI[, <model-id>])`, and `Effort:` |
+| "validate 271 at medium", "validate 271 with fable at low", "validate 20 with astra on codex at low" | `- **Validate model:**`, `- **Validate effort:**` |
+| "plan 17 at medium", "plan 17 with opus" | `- **Plan model:**`, `- **Plan effort:**` |
+| "12 depends on 8 and 9", "13 runs after 12", "clear 14's dependencies" | `Depends on:`, `Runs after:` |
+
+- **Clamp, then compare.** Write the tier the pipeline runs and say when a clamp changed the request. When the result equals the default for that stage, remove the optional Validate or Plan line and say so. A Fable plan never keeps a `Plan effort:` line. When a clamp blocks the validate tier the user wanted, offer the `Validate model:` stamp that reaches it.
+- A revision is the explicit request that CLAUDE.md requires for a Fable validate at `xhigh`; write it as stamped.
+- Reject a Cursor CLI validate, keep the prior stamp, and give the reason. Before writing, ask in half a sentence for a missing model id, or about a Claude validate model that `routing.md` does not list.
+- A milestone-wide revision ("every Fable validate at medium", "all plans at medium") applies, in one batch, to every issue whose stage runs on that model after the batch.
+- **Push back once when a revision conflicts with the score band:** plan below score 75, or dropping below Opus on a money/security/irreversible-deletion issue. Give one recommendation with the reason; the user decides. A `plan first:` flip to `No` at score 75 or higher needs only a note that the issue loses its plan stage.
+- A Plan model or Plan effort revision on a `plan first: No` issue is inert: say so once and drop it, or ask whether they meant to turn plan on. A flip `Yes` → `No` strips every `Plan model:` and `Plan effort:` line; say which. Offer once to strip an inert stamp already on an issue.
 - Preserve the edge kind: `Depends on` stays a hard prerequisite, `Runs after` stays ordering-only. Never move an issue between the fields to simplify the graph.
 - Before writing: verify every referenced issue exists, reject self-references, deduplicate each list, reject a predecessor present in both fields, and recursively fetch referenced issues outside the milestone until the explicit ordering graph closes.
 - **Reject the whole batch before write-back** if the combined graph (every `Depends on` and `Runs after` edge, including unchanged and external issues) contains a cycle. Edit no issue, and show the cycle path.
 
 ### 3. Write back
 
-Load `github-issue-format`. For each changed issue, `gh issue edit` preserving the entire body and changing only the intended Execution block lines; the footer verb flips to `Updated`. Strip `\r` from `gh`-fetched bodies. When edits collide with concurrent issue edits, re-fetch and re-apply only your delta. Re-run the graph validation after any concurrent-edit re-fetch and before retrying a write.
+Load `github-issue-format`. For each changed issue, `gh issue edit` preserving the entire body and changing only the intended Execution block lines; the footer verb is `Updated`. Strip `\r` from `gh`-fetched bodies. When edits collide with concurrent issue edits, re-fetch, re-apply only your delta, and re-run the graph validation before retrying a write.
 
 ### 4. Confirm
 
@@ -48,16 +70,7 @@ Re-render the final table once after all revisions land, and say it is what the 
 
 | Situation | Do this |
 |---|---|
-| An issue lacks an Execution block | Derive model, effort, and `plan first:` from the `[C..]` band per `prd-to-issues`. Stamp no `Validate effort:`, `Plan model:`, or `Plan effort:` line unless the user asked for that model or tier. Flag the backfilled block in the table |
+| An issue lacks an Execution block | Derive model, effort, and `plan first:` from the `[C..]` band, in the `prd-to-issues` block format. Stamp no Validate or Plan line unless the user asked for that model or tier. Flag the backfilled block in the table |
 | An issue lacks one or both ordering fields | Backfill from the approved prd-to-issues graph when available; otherwise infer from Approach/Problem, mark the value inferred in the table, and confirm before write-back |
 | Revision references a row that does not exist | Show the table again; ask which issue they meant |
-| Revision puts a Claude build's effort at any tier other than `high` | Write `high` and say the clamp applied: every Claude build, Fable 5.2 included, runs only at `high`. A Codex CLI or Cursor CLI build accepts `low` to `xhigh` as stamped, and Codex also accepts `max` |
-| Revision names an external CLI build or validate without a known default model id | Only `Luna (Codex CLI)`, `Astra (Codex CLI)`, and `Grok (Cursor CLI)` resolve an id; before writing, ask for the id in half a sentence and write it inside the parenthetical |
-| Revision puts a Fable 5.2 validate stage at `xhigh` | Write it as stamped. The revision is the explicit ask that permits `xhigh` on Fable; the unstamped default stays `high` (the LLM Attribution Footer section of CLAUDE.md owns this rule) |
-| Revision puts a Fable plan stage at any tier | Remove the `Plan effort:` line and say the tier follows the score: a Fable plan, on Fable 5.2 or any later Fable version, runs at `high` at `[C90]` or higher or with a missing prefix, and at `medium` below `[C90]` |
-| Revision names a validate model | Write `- **Validate model:** Fable 5.2`, `Opus 5.5`, or `<Name> (Codex CLI[, <model-id>])`; a stamped model overrides the band (`validate-issue` `routing.md`). Reject a Cursor CLI validate and keep the prior stamp; say the pipeline runs a validate pass only in the Codex read-only file sandbox, and Cursor has no write boundary. Ask about any other Claude name in half a sentence |
-| Revision names a validate effort | Write the `Validate effort:` line. A Fable validate (stamped) runs every tier `low` to `xhigh` as stamped; a Codex CLI validate runs `low` to `max` as stamped. An Opus validate (stamped, or unstamped at any score) runs `medium`, `high`, and `xhigh` as stamped and raises `low` to `high`; say so, and offer a `Validate model:` stamp as the way to reach a Fable or Codex validate |
-| A stamped Build model or Effort diverges from the issue's current `[C..]` band default | Apply `validate-issue/issue-editing.md` (Edit the title): a stamp at or above the band default on a field (a heavier model, a Fable build of any version, a Codex CLI or Cursor CLI harness, a higher effort on a Codex CLI or Cursor CLI build, `plan first: Yes`) is a deliberate override from any session. Keep it, and mark it in the table as stamped above band. Restamp a stamp below the band default up to the default and report it, unless the user names the lower stamp deliberate in this session, with the step 2 push-back; a lower effort is deliberate only on a Codex CLI or Cursor CLI build. A Claude build `Effort:` stamp other than `high` is no override: show the clamp per the Effort cell rule, restamp it to `high` on write-back, and report it. A run-time rescore keeps a harness or Fable stamp of any version and only adds `plan first: Yes` |
-| Revision flips `plan first:` `Yes` → `No` on a band-3 (`[C75]`+) issue | Write it and say the issue loses its plan stage. Build effort stays `high` |
-| Revision names a plan effort | Write the `Plan effort:` line with `medium`. A revision to `high`, the Opus default tier, removes the line. A revision to `low` or `xhigh` also removes the line; say the clamp applied: an Opus plan runs `low` and `xhigh` at `high`. On a Fable plan, the score sets the tier (see the Fable plan row) |
-| Revision names a plan model | Write the `Plan model:` line with `Fable 5.2` or `Opus 5.5`. A revision to the score default (`Opus 5.5` below `[C90]`, `Fable 5.2` at `[C90]` or higher or with a missing prefix) removes the line. A Plan model revision on a `plan first: No` issue is inert, the same as a Plan effort revision |
+| A stamped Build model or Effort diverges from the issue's current `[C..]` band default | A stamp at or above the band default on a field (a heavier model, a Fable build of any version, a Codex CLI or Cursor CLI harness, a higher effort on a CLI build, `plan first: Yes`) is a deliberate override from any session (`validate-issue/issue-editing.md`, Edit the title). Keep it, and mark it in the table as stamped above band. Restamp a stamp below the band default up to the default and report it, unless the user names the lower stamp deliberate in this session, with the step 2 push-back. A Claude build `Effort:` other than `high` is never an override: restamp it to `high` on write-back and report it |
