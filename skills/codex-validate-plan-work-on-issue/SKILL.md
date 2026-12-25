@@ -21,7 +21,7 @@ The scripts, the prompt templates, and the check scripts are in [run-recipes.md]
 |---|---|---|
 | Validate | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high` | `cli-dispatch` section 9 validate pass, update mode |
 | Plan | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at the score tier below, a separate Codex run; none below score 75 | `issueplan` in-session mode, on the same read-only shim |
-| Build | Opus 5.5, a background subagent, at the score tier below | `work-on-issue` |
+| Build | Opus 5.6, a background subagent, at the score tier below | `work-on-issue` |
 
 - A Codex stage takes a display name plus an explicit model id. `cli-dispatch` section 2 owns the id rules and blocks a name with no id. Before the first launch, check each Codex stage's id and tier against the catalog the Codex CLI reports, and check the plan stage at each tier the Plan tier table can give it (`medium` and `high`, or the one tier the user asks for), since the score sets that tier only after the validate run: `codex debug models | jq -e --arg id "$MODEL_ID" --arg tier "$TIER" 'any(.models[]; .slug == $id and any(.supported_reasoning_levels[]?; .effort == $tier))'`. Any output other than `true`, or a failed command, blocks the run.
 - **The score** is the issue's `[C<score>]` title prefix, read after the validate edit lands or is judged unneeded. It sets the plan tier and the build tier.
@@ -36,8 +36,8 @@ The scripts, the prompt templates, and the check scripts are in [run-recipes.md]
   | No score | `high` |
 
   A plan that runs below score 75 (through the gate-score floor, the safety carve-out, or a request) is at `medium` by this table. A tier the user asks for replaces the table tier. Set `TIER` to this tier in the plan stage's `stage.sh` call.
-- **Build tier.** Opus 5.5 at `high` at score 50 or higher or with no score, and at `medium` below 50. A tier the user asks for replaces it. A stamped `Build effort` line is ignored. This is an unstamped chain tier of the kind `validate-issue` `routing.md` lists under the Build column overrides.
-- The build model is Opus 5.5 or Sonnet 5.5 (Agent `model` value `opus` or `sonnet`). A Fable, Codex CLI, or Cursor CLI build belongs to `fable-dispatch`, `cli-dispatch`, or `milestone-pipeline`.
+- **Build tier.** Opus 5.6 at `high` at score 50 or higher or with no score, and at `medium` below 50. A tier the user asks for replaces it. A stamped `Build effort` line is ignored. This is an unstamped chain tier of the kind `validate-issue` `routing.md` lists under the Build column overrides.
+- The build model is Opus 5.6 or Sonnet 5.6 (Agent `model` value `opus` or `sonnet`). A Fable, Codex CLI, or Cursor CLI build belongs to `fable-dispatch`, `cli-dispatch`, or `milestone-pipeline`.
 - An issue's `Validate model:` and `Build model:` stamps are not read. The request and the defaults above decide. When an issue stamps an external build harness, say so in the report.
 - Optional `targetBranch` replaces the default branch as the traced ref and passes unchanged to `validate-issue`, `issueplan`, and `work-on-issue`.
 
