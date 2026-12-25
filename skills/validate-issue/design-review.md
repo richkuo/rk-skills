@@ -1,8 +1,8 @@
 # Design review procedure
 
-Read this file once, after claim tracing, for a proposal that step 2 flagged. Step 5a applies the Architecture sections and gives the Architecture verdict. Step 5b applies the Consistency sections and gives the Consistency verdict. The Failure policy section serves both steps.
+Step 5a gives the Architecture verdict, and step 5b gives the Consistency verdict. The Failure policy section serves both.
 
-Step 3 owns the claim evidence: set membership and the site set (rule 2), the broken baseline and the existing facilities with the work they avoid (rule 3), and the partition boundary and key (rule 7). Cite that evidence here. Trace again only a site or path that step 3 did not reach, and apply rule 7 here to each aggregate or shared state item that the proposal adds and that step 3 did not check.
+Cite the step 3 evidence: the site set (rule 2), the baseline and existing facilities (rule 3), and the partition boundary and key (rule 7). Trace again only what step 3 did not reach, and apply rule 7 to each aggregate or shared state item that the proposal adds and that step 3 did not check.
 
 ## Architecture (step 5a)
 
@@ -56,7 +56,7 @@ For Underspecified or Infeasible, add `Optimal direction (this repo):` with the 
 
 ### Lifetime and population
 
-Trace each proposed state item from creation through population and reads to clearing or restart. List every issue statement that says when the item is created, populated, read, cleared, or persisted, however it is worded. Then search the issue for `on add`, `on load`, `startup`, `boot`, `import`, `init`, `register`, `first access`, `each cycle`, `per cycle`, `reset`, `ephemeral`, `persist`, `cache`, `global`, and `shared`, and add each timing statement that the search finds and the list does not hold. The search only adds rows. It never removes or limits them. Each statement is one row:
+Trace each proposed state item from creation through population and reads to clearing or restart. List every issue statement that says or implies when the item is created, populated, read, cleared, or persisted, however it is worded (`register`, `init`, `ephemeral`, `cache`, and `global` each imply a lifetime). Each statement is one row:
 
 | Source section | When | Medium | Survives restart |
 |---|---|---|---|
@@ -69,15 +69,13 @@ Judge each claimed deduplication, latency, or single-source benefit against the 
 
 ### Consumer coverage and migration boundaries
 
-Find all orchestrator, worker, subprocess, offline, and administrative consumers. Mark Gaps when the proposal migrates only part of the set and does not define a phase boundary. This check covers which consumers move. The ownership checklist covers how each consumer gets the data, and step 5c covers parallel paths.
+Find all orchestrator, worker, subprocess, offline, and administrative consumers. Mark Gaps when the proposal migrates only part of the set and does not define a phase boundary.
 
 ### Consistency verdict
 
 - **Consistent:** lifetime, population, benefits, consumer coverage, and failure behavior agree.
 - **Gaps:** statements do not conflict, but a required policy or deploy/consumer surface is missing.
 - **Contradicts:** two sections require incompatible ownership, timing, or scope; state the required rewrite.
-
-Any material Gaps or Contradicts finding requires an issue-description update.
 
 ## Failure policy (steps 5a and 5b)
 
