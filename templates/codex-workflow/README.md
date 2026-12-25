@@ -129,9 +129,9 @@ the comment routes to fix-pr or review by the PR rules above.
 |-----------|-------|-------|
 | (none) / `astra` | `gpt-6.3-astra` | Flagship default. |
 | `sol` | `gpt-6.2-sol` | Previous flagship. |
-| `terra` | `gpt-5.6-terra` | Balanced everyday model. |
-| `luna` / `mini` | `gpt-5.6-luna` | Fast and affordable; the counterpart to `@claude sonnet review` for the C0–C38 scores and the cheap non-blocking re-review. |
-| `codex` / `spark` | `gpt-5.3-codex-spark` | Text-only fast coding preview. |
+| `terra` | `gpt-6.1-terra` | Balanced everyday model. |
+| `luna` / `mini` | `gpt-6-luna` | Fast and affordable; the counterpart to `@claude sonnet review` for the C0–C38 scores and the cheap non-blocking re-review. |
+| `codex` / `spark` | `gpt-6.2-sol` | Same model as `sol`; GPT-5.3 Codex Spark is retired. |
 
 An unrecognized shorthand falls through to the default. `codex-run.yml` owns
 this table, as `claude-run.yml` does for Claude.
