@@ -231,7 +231,7 @@ the comment routes to fix-pr or review by the PR rules above.
 
 Model shorthand (`opus`, `sonnet`, `fable`, each also with a `5` suffix, e.g.
 `@claude opus5 review`) and `effort:low|medium|high|xhigh` are parsed from the
-comment. `opus`/`opus5` and no shorthand both select Opus 5.5; no effort keeps
+comment. `opus`/`opus5` and no shorthand both select Opus 5.6; no effort keeps
 `high`. Review events (formal reviews, inline comments) always stay read-only.
 `claude.yml` passes the shorthand and effort on as written, and `claude-run.yml`
 maps them to a model id. A caller pinned to a commit keeps that commit's model

@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const USAGE = `Usage: bun tests/validate-replay.eval.mjs --old <ref> (--new <ref> | --new-dir <path>) [options]
 
   --runs <n>              samples per case and side (default 3)
-  --model <id>            model for both sides (default claude-opus-5-5)
+  --model <id>            model for both sides (default claude-opus-5-6)
   --effort <level>        effort for both sides (default high)
   --case <id>             run only this fixture case (repeatable)
   --timeout <seconds>     deadline for one sample (default 1800)
@@ -76,7 +76,7 @@ if (Boolean(parsed.new) === Boolean(parsed['new-dir'])) usage('give exactly one 
 const runs = positiveInt(parsed.runs, '--runs', 3)
 const jobs = positiveInt(parsed.jobs, '--jobs', 1)
 const timeoutMs = positiveInt(parsed.timeout, '--timeout', 1800) * 1000
-const model = parsed.model ?? 'claude-opus-5-5'
+const model = parsed.model ?? 'claude-opus-5-6'
 const effort = parsed.effort ?? 'high'
 if (!/^[A-Za-z0-9][A-Za-z0-9._\[\]-]*$/.test(model)) usage(`--model ${model} is not a model id`)
 if (!EFFORTS.has(effort)) usage(`--effort must be one of ${[...EFFORTS].join(', ')}`)
