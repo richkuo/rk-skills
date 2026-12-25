@@ -197,7 +197,7 @@ function runStep(p, flavor, name, env = {}) {
 
 function composeEnv(flavor, p, flow, { extra = '', permit = '', mode = 'implement' } = {}) {
   const base = { MODE: mode, FLOW: flow, DEFAULT_BRANCH: 'main', EXTRA_ALLOWED: extra, GUIDE_PERMIT: permit, GH_TOKEN: 'fixture-token' }
-  if (flavor === 'claude') return { ...base, MODEL_ID: 'claude-opus-5-5', EFFORT: 'high', HEAD_SHA: '', BASE_SHA: '', SETTINGS_FILE: join(p.rt, 'settings.json') }
+  if (flavor === 'claude') return { ...base, MODEL_ID: 'claude-opus-5-6', EFFORT: 'high', HEAD_SHA: '', BASE_SHA: '', SETTINGS_FILE: join(p.rt, 'settings.json') }
   return {
     ...base,
     REPO: SLUG,
@@ -1216,7 +1216,7 @@ if (claudeBin) {
     const port = readFileSync(portFile, 'utf8')
     const home = join(dir, 'home')
     mkdirSync(home)
-    const claude = run(claudeBin, ['-p', 'run the allowlist probe', '--output-format', 'stream-json', '--verbose', '--model', 'claude-sonnet-5-5', '--permission-mode', 'default', '--allowedTools', list], {
+    const claude = run(claudeBin, ['-p', 'run the allowlist probe', '--output-format', 'stream-json', '--verbose', '--model', 'claude-sonnet-5-6', '--permission-mode', 'default', '--allowedTools', list], {
       cwd: p.ws,
       env: { PATH: process.env.PATH, HOME: home, ANTHROPIC_API_KEY: 'sk-ant-fixture', ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`, DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
     })
@@ -1256,7 +1256,7 @@ if (claudeBin) {
       const home = join(dir, 'home')
       mkdirSync(home)
       const args = stepOf('claude', 'Revise the guide sources').with.claude_args
-        .replaceAll('${{ steps.resolve.outputs.model_id }}', 'claude-sonnet-5-5')
+        .replaceAll('${{ steps.resolve.outputs.model_id }}', 'claude-sonnet-5-6')
         .replaceAll('${{ steps.resolve.outputs.effort }}', 'high')
         .replaceAll('${{ runner.temp }}', rp.rt)
       const claude = run('bash', ['-c', 'eval "set -- $1"; exec "$0" -p "run the revise probe" --output-format stream-json --verbose "$@"', claudeBin, args], {
