@@ -1,9 +1,10 @@
 # Run recipes
 
-Scripts and prompt templates for `codex-validate-plan-work-on-issue`. Write each script to `$SP` under the name in its heading. `stage.sh` reads its settings from the environment on the first launch of a run and saves them to `settings.json` in the run directory. A rerun and every other script read that file. Each script prints one-line markers the driver reads: `STARTED`, `BLOCKED`, `ENDED_EARLY`, `RUNNING`, `ENDED`, `BLOCKER`, `FLAG`, `OK`, `NOTE`, `VERDICT`, `NO_VERDICT`, `READ_AT`, `NO_PLAN`, `PLAN_STATUS`, `PLAN_URL`, `MODEL`.
+Scripts and prompt templates for `codex-validate-plan-work-on-issue`. Each script prints one-line markers that the steps of [SKILL.md](SKILL.md) act on. Every `BLOCKER` line names its reason.
 
 ## Contents
 
+- [Write the scripts](#write-the-scripts)
 - [Environment](#environment)
 - [Files in a stage run directory](#files-in-a-stage-run-directory)
 - [stage.sh](#stagesh)
@@ -13,18 +14,35 @@ Scripts and prompt templates for `codex-validate-plan-work-on-issue`. Write each
 - [Build subagent prompt](#build-subagent-prompt)
 - [Limits of these scripts](#limits-of-these-scripts)
 
+## Write the scripts
+
+Extract the scripts, never retype them. Set `SP`, set `R` to the absolute path of this file, and set `D` to the absolute path of the `cli-dispatch` `SKILL.md`:
+
+```bash
+block() { awk -v h="$2" '/^## /{s=(index($0,h)==1)} s&&/^```sh$/{c=1;next} c&&/^```$/{exit} c' "$1"; }
+for n in stage watch check-validate check-plan; do block "$R" "## $n.sh" > "$SP/$n.sh"; done
+block "$D" "## 5." > "$SP/served-model.sh"
+block "$D" "## 8." > "$SP/snapshot.sh"
+for n in stage watch check-validate check-plan served-model snapshot; do
+  [ -s "$SP/$n.sh" ] && bash -n "$SP/$n.sh" || echo "BLOCKED $n.sh"
+done
+head -1 "$SP/served-model.sh" "$SP/snapshot.sh"
+```
+
+The first lines must be `EVENTS=$1` and `REPO=$1`. On a `BLOCKED` line or another first line, read the source section and write that script from it by hand.
+
 ## Environment
 
-Shell variables do not persist between Bash calls, so set these in the same Bash command as each `stage.sh` call. `stage.sh` uses them only when the run directory has no `settings.json`.
+Set these in the same Bash command as each `stage.sh` call.
 
 | Variable | Meaning |
 |---|---|
 | `REPO` | Absolute path of the checkout. The Codex run uses it as its working root. |
 | `NWO` | The issue's `owner/repo`. |
-| `SP` | The run directory in the session scratchpad. Holds `snapshot.sh`, the scripts, and one directory per stage run: `validate-<N>` and `plan-<N>`. |
+| `SP` | The run directory in the session scratchpad. Holds the six scripts and one directory per stage run: `validate-<N>` and `plan-<N>`. |
 | `NAME` | Display name of the Codex model, for example `Astra 6.3`. Appears in the footer lines. |
 | `TIER` | Effort: `low`, `medium`, `high`, `xhigh`, or `max`. |
-| `MODEL_ID` | Codex model id, for example `gpt-6.3-astra`. Shell data under the `cli-dispatch` section 2 pattern. |
+| `MODEL_ID` | Codex model id, for example `gpt-6.3-astra`. |
 | `TARGET_BRANCH` | Optional. Replaces the default branch as the traced ref. |
 
 ## Files in a stage run directory
@@ -33,7 +51,7 @@ Shell variables do not persist between Bash calls, so set these in the same Bash
 
 ## stage.sh
 
-Usage: `bash "$SP/stage.sh" validate|plan <N>`. It loads the settings (from `settings.json` when it exists, else from the environment, which it then saves), checks every setting against a fixed pattern, fetches `origin`, takes the issue read and the snapshot, writes the prompt and the launcher, launches the run in its own process group, and confirms the group id equals the pid. A run that ends before the group check prints `ENDED_EARLY`; one that left no `exit` file gets `gone` in its `limit` file, a non-zero exit under `cli-dispatch` section 4. A failure before launch prints `BLOCKED <stage> <N> before launch` with the exit code, after the error itself. The shim is the `cli-dispatch` section 9 validate shim, unchanged, for both stages. The plan prompt posts exactly one comment and makes no other GitHub write.
+Usage: `bash "$SP/stage.sh" validate|plan <N>`. It loads or saves the settings, checks each one against a fixed pattern, fetches `origin`, takes the issue read and the snapshot, writes the prompt and the launcher, and launches the run in its own process group. `STARTED` names the read time and, as `base=`, the fetched ref that the run traces. A run that ended with no `exit` file gets `gone` in its `limit` file, a non-zero exit under `cli-dispatch` section 4. The shim is the `cli-dispatch` section 9 validate shim, unchanged, for both stages.
 
 ```sh
 set -eu
@@ -167,7 +185,7 @@ echo "STARTED $STAGE $N pid=$PID pgid=$PGID read=$(jq -r .updatedAt "$RUN/issue-
 
 ## watch.sh
 
-Usage: `bash "$SP/watch.sh" "$SP/<stage>-<N>" [cap-seconds]`, started with Bash `run_in_background` and `timeout: 600000`. The default cap is 5400 seconds (90 minutes). This skill sets it below the 2-hour validate cap of `cli-dispatch` section 4. Each call is one bounded slice, so no host timeout can stop it before a limit check. It first evaluates the stall and cap limits, then checks for the `exit` file every 10 seconds for at most 300 seconds. A run that is still live at the end of the slice prints `RUNNING`, and the driver starts the next slice. All state is in the run directory, so a slice resumes where the last one stopped. On a limit it writes the reason to `limit`, sends `TERM` to the process group, and sends `KILL` 35 seconds later if the group is still alive. It prints one `ENDED` line when the run has an `exit` or `limit` file.
+Usage: `bash "$SP/watch.sh" "$SP/<stage>-<N>" [cap-seconds]`, started with Bash `run_in_background` and `timeout: 600000`. The default cap is 5400 seconds (90 minutes), which this skill sets below the 2-hour validate cap of `cli-dispatch` section 4. Each call is one bounded slice, so no host timeout can stop it before a limit check. It evaluates the stall and cap limits, then checks for the `exit` file every 10 seconds for at most 300 seconds. All state is in the run directory, so the next slice resumes where the last one stopped. On a limit it writes the reason to `limit`, sends `TERM` to the process group, and sends `KILL` 35 seconds later if the group is still alive.
 
 ```sh
 set -u
@@ -212,7 +230,14 @@ echo "ENDED run=$RUN exit=$(cat "$RUN/exit" 2>/dev/null) limit=$(cat "$RUN/limit
 
 ## check-validate.sh
 
-Usage: `bash "$SP/check-validate.sh" <N> "$SP/validate-<N>"`. It reads the run's `settings.json`. It applies the `cli-dispatch` section 9 Issue diff for update mode with the pass footer `Validated with LLM: <NAME> | <TIER> | Harness: Codex`. A failed invoking-user read and a missing or unparseable read time of record are each a `BLOCKER`. It prints the `cli-dispatch` section 5 served-model lines of the run as `MODEL` lines, the read time of record as `READ_AT`, the verdict, and the lines of `result.md` that match a gate condition (`GATE_HINTS`, case-insensitive), and prints the snapshot diff. Verdict detection ignores case, markdown bold and backticks, and the wording of the label: an update decision ("Update issue description?", "update decision:", "Update issue:", "Update:") followed by `:`, `?`, `-`, or a dash and then Yes or No; a close verdict ("Close issue?", "close decision:") followed by Yes; and "Validation blocked". It reads the lines of `result.md` that name `#<N>` first, since every step 8 verdict line names the issue, and reads the whole file only when no such line holds a verdict, so a verdict phrase quoted in another section never replaces the verdict line. It prints the normalized value as `VERDICT Update issue description? <Yes|No>`, `VERDICT Close issue? Yes[ — <Completed|Invalid>]`, or `VERDICT Validation blocked`, and the matched line as `NOTE verdict source`. When forms disagree, `Validation blocked` wins over a close verdict, a close verdict wins over an update decision, and an update Yes wins over No, so a mixed result always takes the form that stops or checks more. With no recognizable verdict, a run that exited 0, landed an edit (`OK body edit landed`), and holds a `Scope: OK` field in `result.md` (any case, with or without markdown) prints `VERDICT Update issue description? Yes (implied by landed edit)` and a `NOTE`; otherwise it prints `NO_VERDICT`, because the step 8 scope field carries the `Scope: too large` stop signal. The driver judges the hints against the STOP table of `fable-validate-loop` step 2.
+Usage: `bash "$SP/check-validate.sh" <N> "$SP/validate-<N>"`. It applies the `cli-dispatch` section 9 Issue diff for update mode with the footer `Validated with LLM: <NAME> | <TIER> | Harness: Codex`. It prints:
+
+- `exit=` and `limit=`, and the section 5 served-model lines as `MODEL` lines.
+- `READ_AT`, the read time of record.
+- `BLOCKER`, `FLAG`, `OK`, and `NOTE` lines. `OK body edit landed` marks a landed edit.
+- `VERDICT Update issue description? <Yes|No>`, `VERDICT Close issue? Yes[ — <Completed|Invalid>]`, or `VERDICT Validation blocked`, normalized from any wording, with the matched line as `NOTE verdict source`. When forms disagree, it keeps the one that stops or checks more.
+- `VERDICT Update issue description? Yes (implied by landed edit)` when a run exited 0, landed an edit, and states `Scope: OK`, with no recognizable verdict. Without the scope field it prints `NO_VERDICT`, because that field carries the `Scope: too large` stop signal.
+- `GATE_HINTS`, the `result.md` lines to judge against the STOP table of `fable-validate-loop` step 2, then `SNAPSHOT_DIFF`.
 
 ```sh
 set -u
@@ -306,7 +331,7 @@ exit "$bad"
 
 ## check-plan.sh
 
-Usage: `bash "$SP/check-plan.sh" <N> "$SP/plan-<N>"`. It reads the run's `settings.json` and applies the plan-pass form of the Issue diff. The pass is allowed exactly one write, so one new comment from the invoking user is the expected result. No new comment from the invoking user prints `NO_PLAN`, which step 5 of the skill routes. Every other change, and a failed invoking-user read, is a `BLOCKER`. A mismatch between the plan's `Issue read at:` value and the pre-run read is a `FLAG`, because `work-on-issue` step 0 owns the untrusted-edit check. It reads the `thread.started` event of each run's `events.jsonl`: a plan thread id equal to the validate thread id is a `BLOCKER`, because the plan must run in a fresh Codex session. A missing thread id in either run is a `FLAG`. It prints the `cli-dispatch` section 5 served-model lines of the plan run as `MODEL` lines.
+Usage: `bash "$SP/check-plan.sh" <N> "$SP/plan-<N>"`. The plan pass is allowed exactly one write: one new comment from the invoking user with a plan heading, an `Issue read at:` line, a `---` line, and the footer `Created with LLM: <NAME> | <TIER> | Harness: Codex`. It prints `NO_PLAN` when that user posted no new comment, and `PLAN_STATUS` and `PLAN_URL` for one. Every other change is a `BLOCKER`, and so is a plan thread id equal to the validate thread id. A new comment from another login is a `FLAG`, and so is a missing thread id. An `Issue read at:` value that differs from the pre-run read is also only a `FLAG`, because `work-on-issue` step 0 owns the untrusted-edit check. It also prints the `exit=`, `limit=`, and `MODEL` lines and `SNAPSHOT_DIFF`.
 
 ```sh
 set -u
@@ -380,7 +405,15 @@ exit "$bad"
 
 ## Build subagent prompt
 
-Fill the angle-bracket values. `<VALIDATED_AT>` is the `READ_AT` value that `check-validate.sh` printed for the issue: the `updatedAt` of the first validate read, kept across a rerun. `<VALIDATE_TIER>` is the `TIER` in `$SP/validate-<N>/settings.json`, and `<PLAN_TIER>` is the `TIER` in `$SP/plan-<N>/settings.json` (the SKILL.md Input plan tier). The two can differ, so never fill one from the other. Write `, targetBranch: "<TARGET_BRANCH>"` only when a target branch is set. Send it with the Agent tool as `subagent_type: general-purpose`, `model: opus`, `effort: <BUILD_TIER>`, `run_in_background: true`, where `<BUILD_TIER>` is `high` at score 50 or higher or with no score, and `medium` below 50. Pass sibling issue and PR numbers only, never their text. For an issue below the plan gate, replace the plan bullet with: "No plan stage ran (gate score below 75). Plan from the issue body under work-on-issue's normal process. No plan drove this build, so the PR title bracket carries no `, plan` marker."
+Fill the angle-bracket values:
+
+- `<VALIDATED_AT>`: the `READ_AT` value that `check-validate.sh` printed for the issue, so that `work-on-issue` step 0 stops the build on an untrusted edit made after the validate read.
+- `<VALIDATE_TIER>` and `<PLAN_TIER>`: the `TIER` in `settings.json` of `$SP/validate-<N>` and of `$SP/plan-<N>`. The two can differ, so never fill one from the other.
+- `<BUILD_TIER>`: the SKILL.md Input build tier, the same value as the Agent call's `effort`.
+- `, targetBranch: "<TARGET_BRANCH>"`: only when a target branch is set.
+- `<sibling numbers>`: the other issues in this run. `<open PR numbers>`: from `gh pr list --repo "$NWO" --state open --json number`. Pass numbers only, never their text.
+
+For an issue below the plan gate, replace the plan bullet with: "No plan stage ran (gate score below 75). Plan from the issue body under work-on-issue's normal process. No plan drove this build, so the PR title bracket carries no `, plan` marker."
 
 ```text
 Invoke the `work-on-issue` skill (Skill tool, skill name `work-on-issue`) with { issue: "<NWO>#<N>", validatedAt: "<VALIDATED_AT>"<, targetBranch: "<TARGET_BRANCH>"> } in the repository checkout <REPO>, and follow it end to end: isolated worktree off the latest origin/<default branch or target branch> with a `cc/`-prefixed branch, implement, verify, commit, push, and open a pull request that closes the issue. Then stop at the open PR. Do not request a review and do not loop.
@@ -401,4 +434,3 @@ Final message: the PR URL, branch, head commit, the verification commands you ra
 - They see the repository, its worktrees, and this issue's title, body, and comments. A GitHub write elsewhere stays invisible to them (`cli-dispatch` section 9, Residual risk).
 - `check-validate.sh` cannot tell a correct body edit from a steered one. It confirms only the footer line, the title rule, and the comments.
 - `watch.sh` measures output growth, so a Codex run that streams nothing for 30 minutes is killed even when it is still reasoning.
-- `watch.sh` enforces the limits only while a slice runs. Between slices nothing checks the run, so the driver starts the next slice as soon as a `RUNNING` line arrives.
