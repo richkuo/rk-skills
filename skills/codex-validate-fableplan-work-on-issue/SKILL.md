@@ -18,7 +18,7 @@ Same as the base skill, with this stage table:
 |---|---|---|
 | Validate | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high` | base skill steps 2 and 3 |
 | Plan | Fable 5.2, a background Plan subagent, at the score tier below; none below score 75 | `fableplan` steps 1 to 4, planning-phase-only, with the step 4 deltas below |
-| Build | Opus 5.5, a background subagent, at the score tier below | base skill step 6, with the step 6 deltas below |
+| Build | Opus 5.6, a background subagent, at the score tier below | base skill step 6, with the step 6 deltas below |
 
 - The validate stage is the only Codex stage, so the base skill's catalog check covers its id and tier alone.
 - **Plan gate, plan tier, and build tier.** The base Input rules for the score, the gate score, the plan gate with its safety carve-out, both tiers, and the ignored stamps apply unchanged, with the Fable plan in place of the Codex plan.
