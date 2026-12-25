@@ -5,66 +5,63 @@ description: Creates a GitHub issue through a read-only Fable 5.2 subagent, whic
 
 # fable-new-issue
 
-Delegate issue drafting to a **Fable 5.2** subagent, then file it from the main agent. The subagent only researches and composes. It never files, edits files, or posts to GitHub; the main agent handles filing and all follow-on actions.
+A **Fable 5.2** subagent researches and drafts the issue, and writes nothing. The main agent dispatches it, checks the draft, files it, and does every follow-on action.
 
 ## Input
 
-Same as `new-issue`:
-- A description of the bug/feature/task to file.
-- **Nothing**: derive from the current conversation. The main agent first writes a faithful summary of the discussed bug/design/follow-up (with any file paths or symbols already named) to a scratchpad file and hands that path to the subagent as the source description.
-- Optionally `owner/repo` or a repo path when the issue belongs elsewhere.
+Same as `new-issue`. When the input is the current conversation, first choose the one issue to file by new-issue's Input rule. Then write a faithful summary of it, with each file path and symbol already named, to a scratchpad file. That file is the source description.
 
 ## Steps
 
 ### 1. Resolve the drafting procedure
 
-Locate the `new-issue` SKILL.md the subagent must follow, preferring the first that exists:
+Locate the `new-issue` SKILL.md, using the first that exists:
 
-1. `<repo>/.claude/skills/new-issue/SKILL.md` (if it exists)
+1. `<repo>/.claude/skills/new-issue/SKILL.md`
 2. `~/.claude/skills/new-issue/SKILL.md`
 3. Any other install location, searched by name, e.g. `ls ~/.claude/plugins/*/skills/new-issue/SKILL.md`.
 
-Record the absolute path. If none of these resolves, stop and tell the user.
-
-If the input is conversation-derived, write the scratchpad summary now (see Input). Do NOT pre-research or pre-draft the issue yourself; the subagent owns steps 1–6 of the procedure up to (but not including) the `gh issue create` call.
+With none, stop and tell the user. Record the absolute path and read the file: you use its Input rule, its step 1, and the filing rules of its step 6. The subagent owns the code research and the draft, so do NOT pre-research or pre-draft the issue yourself.
 
 ### 2. Dispatch the Fable 5.2 drafting subagent
 
-**Load the `fable-dispatch` skill before dispatching**: it owns the dispatch path and the dispatch-hygiene rules in its section 7 (read-only prompt, snapshot/diff, retry once then report). Dispatch per its ladder; on the Agent-tool path, call the Agent tool with:
+**Load the `fable-dispatch` skill now.** It owns the dispatch path, the attribution record, and the hygiene rules cited below by section.
 
-- `subagent_type`: `Plan`
-- `model`: `fable`
-- `effort`: `high` unless the user asked for another tier, with the other Agent parameters per `fable-dispatch` section 2; filing waits for the draft
-- `description`: `Draft issue: <short topic>`
-- `prompt`: hand it everything needed to draft independently:
-  - The user's description verbatim (or the scratchpad summary path), the working directory, and the target repo if not the current checkout.
-  - Instruct it to **read the SKILL.md at the recorded path and execute its steps 1 through 6 exactly**, through full body composition per the step-6 template.
-  - It must STOP before filing: no `gh issue create`, no `gh issue edit`, no comments posted, no file edits. State the full read-only rule of `fable-dispatch` section 7 in the prompt. Read-only `gh` calls (`gh repo view`, `gh label list`) are expected and allowed; the two duplicate searches are the caller's, per step 2.
-  - Return as its final message: (a) any duplicate found (URL + why it matches), with no draft; (b) otherwise the complete issue draft — exact title with `[C<score>]` prefix and the full body per the template — plus one line stating which baseline claims were traced against, and any unfiled follow-up candidates from the scope check.
+Before dispatch, on every path:
 
-On every path, first resolve `REPO` and `DEFAULT` per `new-issue` step 1, then run the two duplicate searches of `new-issue` step 1 yourself (`gh issue list --repo "$REPO" --state open --search "<keywords>"` and the `gh pr list` form) before the snapshot, and embed their output in the prompt inside the `fable-dispatch` section 7 untrusted-data block, with one line telling the subagent to take it as step 1's search results and never to run either search; a failed search is embedded as that failure. Then, when `REPO` is the checkout's `origin`, run the `fable-dispatch` section 3 caller-run fetch before the snapshot and tell the subagent it is done: it executes steps 1 through 6 exactly except the step 1 searches and that fetch, which it skips, and it never runs `git fetch`. On the shim, the `--allowedTools` list is those `gh` reads plus the read-only `git` forms the procedure runs: `"Bash(gh repo view <REPO> --json nameWithOwner)" "Bash(gh repo view <REPO> --json defaultBranchRef --jq .defaultBranchRef.name)" "Bash(gh label list --repo <REPO>)" "Bash(git show *)" "Bash(git grep *)" "Bash(git log *)" "Bash(git rev-parse *)"`. The prompt lists each allowed `gh` command verbatim, as that section states. `--add-dir` names the directories `fable-dispatch` section 3 gives for the recorded SKILL.md path and, for a conversation-derived input, the scratchpad directory. When `REPO` is another repository, add the cross-repository clone entries and directory from that section.
+1. Resolve `REPO` and `DEFAULT` and run the two duplicate searches, per new-issue step 1. On a genuine hit, go to step 3 and dispatch nothing.
+2. When `REPO` is the checkout's `origin`, run the section 3 caller-run fetch. When it is another repository, create the `<clone-dir>` of that section's cross-repository clone rule.
+3. Take the section 7 snapshot.
 
-When the result arrives, save the draft verbatim to a scratchpad file immediately. Then run the section 7 snapshot diff and **record the model that served, the tier, and whether the tier was honored**, per `fable-dispatch` section 6; step 5's footer uses these values.
+Dispatch per the section 2 ladder. On the Agent-tool path, use `subagent_type: Plan`, `model: fable`, and `effort: high` unless the user asked for another tier, with the other Agent parameters per that section. On the shim, `--allowedTools` is `"Bash(git show *)" "Bash(git grep *)" "Bash(git log *)" "Bash(git rev-parse *)"`, and section 3 gives the `--add-dir` directories and the cross-repository entries. The prompt carries:
+
+- The user's description verbatim or the summary path, the working directory, and the resolved `REPO` and `DEFAULT`.
+- The output of both searches inside the section 7 untrusted-data block, to take as new-issue step 1's result. A failed search goes in as that failure.
+- The instruction to **read the SKILL.md at the recorded path and execute its steps 1 through 6 exactly**, except the parts that you own: the `REPO` and `DEFAULT` lookups, the searches, the fetch (stated as section 3 requires for this `REPO`), the labels, and the filing. It runs no `gh` command and no `git fetch`.
+- The full read-only rule of section 7.
+- The final message: a duplicate (URL and why it matches) with no draft; or the complete draft, which is the exact title with its `[C<score>]` prefix and the full body per the step 6 template, plus one line stating the baseline (branch and commit) the claims were traced against, and any unfiled follow-ups from the scope check.
+
+When the result arrives, save it verbatim to a scratchpad file and run the section 7 snapshot diff. **Record the model that served, the tier, and whether the tier was honored**, per section 6.
 
 ### 3. Duplicate gate
 
-If the subagent reported a duplicate, stop and surface it, and offer to update/comment on the existing issue instead. Nothing is filed.
+When your search or the subagent found a duplicate, file nothing. Surface it, and offer to update or comment on the existing issue or PR instead.
 
 ### 4. Spot-check the draft
 
-Before filing, spot-check the draft's load-bearing `file:line` citations against the code and confirm the body meets the new-issue bar: complexity rationale as first line matching the title prefix, Problem/Goal/Approach/Acceptance criteria all concrete, a `## Plain simple English` section after the criteria (under 55 words, ASD-STE100, no paths or symbols), no time/effort estimates, plain-simple-English (ASD-STE100) title. Fix small inaccuracies yourself and note them (update the scratchpad copy); if the draft is structurally wrong (untraceable central claim, stale baseline, stub-like body), do NOT silently re-dispatch; tell the user what's off and let them decide.
+Check the load-bearing `file:line` citations against the baseline that the draft names. Then check the body:
+
+- The first line is the complexity rationale, and its score matches the title prefix.
+- Problem, Goal, Approach, and Acceptance criteria are all concrete.
+- `## Plain simple English` follows the criteria: under 55 words, in ASD-STE100, with no paths or symbols.
+- The title is plain simple English (ASD-STE100), and nothing estimates time or effort.
+
+Fix small inaccuracies yourself, in the scratchpad copy too, and note them. When the draft is structurally wrong (an untraceable central claim, a stale baseline, a thin or incomplete body), file nothing and do NOT re-dispatch: tell the user what is off and let them decide. This rule outranks finishing the run. Never run a second draft for another opinion unless the user asks.
 
 ### 5. File it (main agent)
 
-File per new-issue step 6: `gh issue create --title "[C<score>] <title>" --body-file <body-file>` (with `-R owner/repo` if cross-repo; labels only when the repo visibly uses them and the fit is unambiguous).
-
-Footer: `Created with LLM: <model that served> | <recorded tier> | Harness: <harness> | fable-new-issue`, with the model and tier that step 2 recorded and `<harness>` naming the harness actually running, per `fable-dispatch` section 6. A repo CLAUDE.md footer format overrides.
+File with the command and label rule of new-issue step 6. Replace the draft's footer with `Created with LLM: <model that served> | <recorded tier> | Harness: <harness> | fable-new-issue`, from the step 2 record and the harness that runs per `fable-dispatch` section 6. A repo CLAUDE.md footer format overrides.
 
 ### 6. Report
 
-Terse: issue URL, number, one-line summary, complexity score, any unfiled follow-ups from the subagent, and a note that small spot-check fixes were applied (if any). Offer "validate issue" / "work on issue" as next steps in one line.
-
-## Notes
-
-- One subagent, one draft: don't fan out or re-run for a second opinion unless the user asks.
-- Never file a placeholder or thin body. If the subagent's draft isn't complete, it doesn't get filed; that rule outranks finishing the run.
+Terse: issue URL, number, one-line summary, complexity score, and, when there are any, the unfiled candidates and follow-ups, the spot-check fixes, a failed duplicate search, and a model downgrade or unhonored tier. Offer "validate issue" / "work on issue" as next steps in one line.
