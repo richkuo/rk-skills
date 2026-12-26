@@ -323,6 +323,7 @@ for (const flavor of ['claude', 'codex']) {
     check(!applied.stdout.includes('the secret reached'), 'the project command does not see a secret from the caller environment')
     check(applied.stdout.includes('gen: home entries 0'), 'the project command runs with an empty HOME')
     check(readFileSync(join(p.ws, 'AGENTS.md'), 'utf8').includes(STAGE_RULE), 'the regenerated guide holds the source edit')
+    check(flavor === 'codex' ? !existsSync(stageDir(p)) : c.prompt.includes(`--add-dir "${stageDir(p)}"`), 'only the Claude sync has a staging directory, and its agent can edit there')
     if (flavor === 'codex') return
     const entries = allowedOf(c).split(',')
     check(entries.includes(`Bash(${lines[0]})`) && entries.includes(`Bash(${lines[1]})`), 'the allowlist holds the two exact runner entries')
@@ -356,6 +357,7 @@ for (const flavor of ['claude', 'codex']) {
 
   for (const [label, extra, permit] of [
     ['the contract commands in extra_allowed_tools alone', `${OTHER_EXTRA},${RAW}`, ''],
+    ['a permit for the regenerate command alone', OTHER_EXTRA, REGENERATE],
     ['a double space inside a permit command', OTHER_EXTRA, `${REGENERATE.replace(' ', '  ')},${VERIFY}`],
   ]) {
     job(`${flavor} compose, denied permit`, () => {
@@ -382,7 +384,7 @@ for (const flavor of ['claude', 'codex']) {
 
   for (const [label, kind, mutate, needle, env] of [
     ['an unavailable trusted commit', 'contract', undefined, 'the default branch could not be fetched and this run is not on it', { DEFAULT_BRANCH: 'missing-branch', GITHUB_REF: 'refs/heads/feature' }],
-    ['a missing CLAUDE.md', 'plain', MUTATE.missing, NO_FILE],
+    ['a missing CLAUDE.md and a permit that starts with a blank entry', 'plain', MUTATE.missing, NO_FILE, { GUIDE_PERMIT: ' , x' }],
     ['a heading only inside a code fence', 'plain', MUTATE.fenced, FENCED],
     ['a CLAUDE.md symbolic link', 'plain', MUTATE.symlink, NOT_REGULAR],
   ]) {
@@ -407,6 +409,11 @@ for (const flavor of ['claude', 'codex']) {
 for (const [label, from, to] of [
   ['a parent segment', '`.claude/rules/*.md`', '`../rules/*.md`'],
   ['a shell character', '`bash scripts/gen-guide.sh`', '`bash scripts/gen-guide.sh; true`'],
+  ['a missing label', `- Verify: \`${VERIFY}\`\n`, ''],
+  ['a repeated label', '- Command files: `scripts/`', '- Command files: `scripts/`\n- Sources: `README.md`'],
+  ['a generated glob', '- Generated: `AGENTS.md`', '- Generated: `*.md`'],
+  ['a generated source', '- Generated: `AGENTS.md`', '- Generated: `AGENTS.md`, `.claude/rules/area.md`'],
+  ['a second heading', '## Area notes', `${HEADING}\n- Generated: \`AGENTS.md\`\n\n## Area notes`],
 ]) {
   job('claude compose, malformed statement', () => {
     const c = compose('claude', project('contract', (s) => replaceIn(s, 'CLAUDE.md', from, to)), 'sync-docs', RAW, { permit: PERMIT })
@@ -415,17 +422,20 @@ for (const [label, from, to] of [
   })
 }
 
-for (const [label, mode, kind, mutate] of [
-  ['review with a contract', 'review', 'contract'],
-  ['fix-pr with a contract', 'fix-pr', 'contract'],
-  ['implement with a contract', 'implement', 'contract'],
-  ['implement with no contract', 'implement', 'plain'],
-  ['implement with a heading only inside a code fence', 'implement', 'plain', MUTATE.fenced],
+for (const [label, mode, kind, permit, mutate] of [
+  ['review with a contract', 'review', 'contract', PERMIT],
+  ['fix-pr with a contract', 'fix-pr', 'contract', PERMIT],
+  ['implement with a contract', 'implement', 'contract', PERMIT],
+  ['implement with a contract and no permit', 'implement', 'contract', ''],
+  ['implement with no contract', 'implement', 'plain', PERMIT],
+  ['implement with no contract and no permit', 'implement', 'plain', ''],
+  ['implement with a heading only inside a code fence', 'implement', 'plain', PERMIT, MUTATE.fenced],
 ]) {
   job('claude compose, agent routes', () => {
-    const c = compose('claude', project(kind, mutate), '', `${OTHER_EXTRA},${RAW}`, { mode, permit: PERMIT })
+    const c = compose('claude', project(kind, mutate), '', `${OTHER_EXTRA},${RAW}`, { mode, permit })
+    const kept = kind === 'plain' && permit === ''
     check(c.status === 0 && allowedOf(c).split(',').includes(OTHER_EXTRA), `${label}: compose exits 0 and the allowlist keeps ${OTHER_EXTRA} (${c.log.slice(0, 300)})`)
-    check(!c.prompt.includes(REGENERATE) && !c.prompt.includes(VERIFY), `${label}: no project command appears anywhere in claude_args`)
+    check([REGENERATE, VERIFY].every((command) => c.prompt.includes(command) === kept), `${label}: ${kept ? 'the caller entries stay as given' : 'no project command appears anywhere in claude_args'}`)
   })
 }
 
@@ -453,7 +463,7 @@ function detect(p, flavor, record, env = {}) {
   })
 }
 
-function postImplement(flavor, { kind = 'contract', mutate, permit = PERMIT, session, edit, flow = '', trustedSha, commit = true, push = true } = {}) {
+function postImplement(flavor, { kind = 'contract', mutate, permit = PERMIT, session, edit, flow = '', reviseOutcome = 'success', denied, trustedSha, commit = true, push = true } = {}) {
   const p = project(kind, (s) => {
     mutate?.(s)
     const path = join(s, '.gitignore')
@@ -498,14 +508,16 @@ function postImplement(flavor, { kind = 'contract', mutate, permit = PERMIT, ses
     }
   }
   result.pwned = [p.ws, wt, result.revise].some((dir) => existsSync(join(dir, 'pwned')))
+  const executionFile = denied ? join(p.dir, 'execution.json') : ''
+  if (denied) writeFileSync(executionFile, JSON.stringify([{ type: 'result', permission_denials: [{ tool_name: 'Edit', tool_input: { file_path: join(result.revise, denied) } }] }]))
   if (['ready', 'stop'].includes(prepared.state)) {
     result.report = runStep(p, flavor, REPORT, {
       GH_TOKEN: 'fixture-token',
       STATE: prepared.state,
       REASON: prepared.reason ?? '',
       DIGEST: prepared.digest ?? '',
-      REVISE_OUTCOME: 'success',
-      EXECUTION_FILE: '',
+      REVISE_OUTCOME: reviseOutcome,
+      EXECUTION_FILE: executionFile,
       RUNNER_SHA: composed.outputs.guide_runner_sha,
       REPO: SLUG,
       ISSUE_NUMBER: '1',
@@ -549,7 +561,7 @@ for (const flavor of ['claude', 'codex']) {
 
   for (const [label, options, needle] of [
     ['no heading line', { kind: 'plain' }, NO_LINE],
-    ['a missing CLAUDE.md', { kind: 'plain', mutate: MUTATE.missing }, NO_FILE],
+    ['a missing CLAUDE.md and a permit that starts with a blank entry', { kind: 'plain', mutate: MUTATE.missing, permit: ' , x' }, NO_FILE],
     ['a heading only inside a code fence', { kind: 'plain', mutate: MUTATE.fenced }, FENCED],
     ['a CLAUDE.md symbolic link', { kind: 'plain', mutate: MUTATE.symlink }, NOT_REGULAR],
     ['an unavailable trusted commit', { trustedSha: '' }, 'the trusted default-branch commit was not recorded before the session ran'],
@@ -577,20 +589,31 @@ for (const flavor of ['claude', 'codex']) {
     stage(p, flavor)
     const pr = { GH_TOKEN: 'fixture-token', PR_NUMBER: '7', REPO: SLUG }
     const record = runStep(p, flavor, RECORD[flavor], { ...pr, RK_GH_PR_HEAD: 'a'.repeat(40) })
-    for (const [label, head, expected] of [['a head that moved', 'b'.repeat(40), 'true'], ['an empty head read', '', 'false']]) {
-      const d = detect(p, flavor, record, { ...pr, RK_GH_PR_HEAD: head })
+    for (const [label, env, expected] of [
+      ['a head that moved', { RK_GH_PR_HEAD: 'b'.repeat(40) }, 'true'],
+      ['a head that did not move', { RK_GH_PR_HEAD: 'a'.repeat(40) }, 'false'],
+      ['an empty head read', { RK_GH_PR_HEAD: '' }, 'false'],
+      ['a failed head read', { RK_GH_FAIL: '1' }, 'false'],
+    ]) {
+      const d = detect(p, flavor, record, { ...pr, ...env })
       check(record.outputs.baseline_kind === 'pr' && d.status === 0 && d.outputs.made_commits === expected, `${label}: made_commits is ${expected} (${JSON.stringify(d.outputs)} ${d.log.slice(0, 300)})`)
     }
   })
 
-  job(`${flavor} detect, local baseline`, () => {
-    const p = project('contract')
-    stage(p, flavor)
-    const record = runStep(p, flavor, RECORD[flavor], { GH_TOKEN: 'fixture-token', PR_NUMBER: '', REPO: SLUG })
-    git(p.ws, 'commit', '-q', '--allow-empty', '-m', 'feat: implement the fixture issue')
-    const d = detect(p, flavor, record)
-    check(record.outputs.baseline_kind === 'local' && d.status === 0 && d.outputs.made_commits === 'true', `a commit on the checked-out branch gives made_commits true (${JSON.stringify(d.outputs)} ${d.log.slice(0, 300)})`)
-  })
+  for (const [label, change] of [
+    ['a commit on the checked-out branch', (ws) => git(ws, 'commit', '-q', '--allow-empty', '-m', 'feat: implement the fixture issue')],
+    ['an uncommitted edit of a tracked file', (ws) => writeFileSync(join(ws, 'CLAUDE.md'), '# Edited\n')],
+    ['an untracked file', (ws) => writeFileSync(join(ws, 'new.txt'), 'new\n')],
+  ]) {
+    job(`${flavor} detect, local baseline`, () => {
+      const p = project('contract')
+      stage(p, flavor)
+      const record = runStep(p, flavor, RECORD[flavor], { GH_TOKEN: 'fixture-token', PR_NUMBER: '', REPO: SLUG })
+      change(p.ws)
+      const d = detect(p, flavor, record)
+      check(record.outputs.baseline_kind === 'local' && d.status === 0 && d.outputs.made_commits === 'true', `${label}: made_commits is true (${JSON.stringify(d.outputs)} ${d.log.slice(0, 300)})`)
+    })
+  }
 
   job(`${flavor} agent step settings`, () => {
     const { name, ...settings } = LEGACY[flavor]
@@ -600,10 +623,23 @@ for (const flavor of ['claude', 'codex']) {
     const changes = `steps.${flavor}_changes.outputs`
     check(JSON.stringify({ with: inputs, env: legacy.env }) === JSON.stringify(settings), `the legacy revise step keeps its credentials, tool allowlist, permission mode, and sandbox (${JSON.stringify({ with: inputs, env: legacy.env })})`)
     check(legacy.if === `${session} && ${changes}.made_commits == 'true' && steps.guide_contract.outputs.state == 'none'`, `the legacy revise step runs only on new commits and the state none (${legacy.if})`)
+    check(legacy.uses === stepOf(flavor, flavor === 'claude' ? 'Run Claude Code' : 'Run Codex').uses, `the legacy revise step uses the pinned action of the main run step (${legacy.uses})`)
+    if (flavor === 'claude') check(stepOf(flavor, 'Revise the guide sources').with.claude_args.includes('--add-dir ${{ runner.temp }}/rk-guide-stage --allowedTools'), 'the revise step can edit the staging directory')
     const step = stepOf(flavor, DETECT[flavor])
+    const detectEnv = {
+      GH_TOKEN: '${{ github.token }}',
+      PRE_HEAD_SHA: `\${{ steps.pre_${flavor}.outputs.head_sha }}`,
+      BASELINE_KIND: `\${{ steps.pre_${flavor}.outputs.baseline_kind }}`,
+      PR_NUMBER: '${{ github.event.issue.number || github.event.pull_request.number }}',
+      REPO: '${{ github.repository }}',
+      REFS_SHA: `\${{ steps.pre_${flavor}.outputs.refs_sha }}`,
+      RUNNER_SHA: '${{ steps.compose_prompt.outputs.guide_runner_sha }}',
+      DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}',
+    }
+    check(JSON.stringify(step.env) === JSON.stringify(detectEnv), `the detect step reads the recorded head and hashes, and nothing more (${JSON.stringify(step.env)})`)
     check(step.id === `${flavor}_changes` && step.if === session, `the detect step runs after a successful implement session (${step.id}, ${step.if})`)
     const prepare = stepOf(flavor, PREPARE)
-    check(prepare.id === 'guide_contract' && prepare.if === `${session} && (${changes}.made_commits == 'true' || ${changes}.guide_gate == 'true')`, `the prepare step runs on either detect result (${prepare.id}, ${prepare.if})`)
+    check(STEPS[flavor].indexOf(step) < STEPS[flavor].indexOf(prepare) && prepare.id === 'guide_contract' && prepare.if === `${session} && (${changes}.made_commits == 'true' || ${changes}.guide_gate == 'true')`, `the prepare step runs after the detect step, on either result (${prepare.id}, ${prepare.if})`)
     const readers = STEPS[flavor].filter((entry) => JSON.stringify(entry).includes('inputs.guide_contract_permit')).map((entry) => entry.name)
     check(JSON.stringify(readers) === JSON.stringify([COMPOSE[flavor], PREPARE]), `only the compose and prepare steps read the permit (${readers})`)
   })
@@ -651,9 +687,21 @@ for (const [label, mutate, edit, needle] of [
   ['an ignored file under a source path', (s) => writeFileSync(join(s, '.gitignore'), '.claude/rules/local-*.md\n'), (wt) => { addRule(wt); writeFileSync(join(wt, '.claude/rules/local-notes.md'), 'hidden\n') }, 'ignored file'],
   ['an in-place edit that differs from the staged edit', undefined, (wt, p) => { replaceIn(wt, '.claude/rules/area.md', '- Area rule one.', '- Another rule.'); stageRule(p) }, 'changed both in place'],
   ['a planted staging file', undefined, (_wt, p) => { stageRule(p); writeFileSync(join(stageDir(p), '99-README.md'), 'planted\n') }, 'which is no staged copy of a stated source'],
+  ['a missing staged copy', undefined, (_wt, p) => rmSync(stagedCopy(p, 'CLAUDE.md')), 'is missing'],
   ['a staged copy that is a symbolic link', undefined, (_wt, p) => { const copy = stagedCopy(p, '.claude/rules/area.md'); rmSync(copy); symlinkSync(join(p.ws, 'CLAUDE.md'), copy) }, 'is a symbolic link or not a regular file'],
 ]) {
   job(`claude post-implementation, ${label}`, () => checkSettleStop(postImplement('claude', { mutate, edit }), needle))
+}
+
+for (const [label, options, result, needle] of [
+  ['a denied edit and no other edit', { denied: '.claude/rules/area.md' }, 'none', 'denied 1 tool call in the revise step, so the revise pass changed no guide source'],
+  ['a denied edit beside a staged edit', { denied: '.claude/rules/area.md', edit: (_wt, p) => stageRule(p) }, 'committed', 'The agent guide commit landed, but Claude Code denied some tool calls'],
+  ['a failed revise step with no edit', { reviseOutcome: 'failure' }, 'none', 'the revise step ended with the outcome failure'],
+]) {
+  job('claude post-implementation, revise problem report', () => {
+    const r = postImplement('claude', options)
+    check(r.settle?.outputs.result === result && r.comments.length === 1 && r.comments[0].includes(needle) && (!options.denied || r.comments[0].includes(`\`Edit\` on \`${options.denied}\``)), `${label}: settle gives ${result} and one comment names the problem (${r.settle?.log} ${r.comments.join(' | ')})`)
+  })
 }
 
 job('claude staged copies, a symbolic link parent', () => {
@@ -689,6 +737,7 @@ job('Claude allowlist', () => {
       [checkLine, true, 'the exact runner check command'],
       [runLine, true, 'the exact runner run command'],
       [REGENERATE, false, 'the raw regenerate command'],
+      [VERIFY, false, 'the raw verify command'],
       [`${checkLine} && touch allowlist-pwned`, false, 'the runner command with a compound tail'],
       [`RK_X=1 ${checkLine}`, false, 'the runner command with an environment prefix'],
       [`${checkLine} --extra`, false, 'the runner command with an extra argument'],
