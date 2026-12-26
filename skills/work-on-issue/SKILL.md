@@ -70,7 +70,7 @@ Build the best solution per the repository's engineering rules: conventions, inv
 
 **New tests.** Never add, plan, request, recommend, or require new unit tests, including new cases in existing files, optional work, and follow-up issues, and never flag missing unit coverage. Classify each case by what it verifies, regardless of its name or file. A unit test checks one component in isolation; calling a helper alone or through a test wrapper is a unit test. A new test must verify integration across a real interface between distinct production components, with an assertion that depends on both sides working together, such as a handler storing a record in a real database, or a receipt module passing a negative refund to the real currency formatter and displaying the signed result. Integration tests may stub external third-party services. Never call live services that can cause charges, send messages, or produce other side effects.
 
-**Existing tests.** Run them normally, including unit tests and mixed suites, on routes that execute tests; they can provide proof. If a failure exposes a regression, keep the test and fix the code. Never delete, skip, or weaken a test to hide a bug. Update a test when its expectation is wrong or outdated: every edit to an existing automated test, unit tests included, follows `fix-pr-review` step 6 (Outdated, Wrong, or Obsolete, each with a checkable ground, disclosed in the commit and PR body). If the correct change still cannot pass an ungrounded test, stop before step 5 and report it (step 7).
+**Existing tests.** Run them normally, including unit tests and mixed suites, on routes that execute tests; they can provide proof. If a failure exposes a regression, keep the test and fix the code. Never delete, skip, or weaken a test to hide a bug. Update a test when its expectation is wrong or outdated: every edit to an existing automated test, unit tests included, follows `fix-pr-review` step 6 (Outdated, Wrong, or Obsolete, each on a checkable ground). If the correct change still cannot pass an ungrounded test, stop before step 5 and report it (step 7).
 
 ### 4. Verify before claiming anything
 
@@ -87,7 +87,7 @@ Re-run the step 0 gates, re-check `origin/<target>`, and with `baseRefs` recheck
 Title: the repository's PR-title convention, with `, plan` only if an adopted plan, or a plan produced this session, drove the build, whichever model wrote it.
 
 Body, passed via `--body-file`:
-- `Closes #<N>`, then `## Summary` and verification first, naming checks left to CI; test edits disclosed per CLAUDE.md.
+- `Closes #<N>`, then `## Summary` and verification first, naming checks left to CI.
 - The adopted plan linked, with each deviation and its reason (or "none"), marked user-selected with its author if step 0 adopted an untrusted comment by user selection. Each architecture gap that the plan names goes under `## Summary` with its follow-up issue linked (the CLAUDE.md/AGENTS.md architecture rule).
 - From the step 0 records: a blocked plan that the user cleared, with its URL; each untrusted edit or comment the build declined (a comment with author and URL); with no baseline, every entry of the no-baseline record.
 - With `baseRefs`, the predecessor list per dependency-base.md (the base stays the target); with a non-default target, a `Target branch:` line.
