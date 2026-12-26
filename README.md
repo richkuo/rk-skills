@@ -173,7 +173,7 @@ The Check skills workflow runs these checks on every pull request. Run them from
 ```sh
 bun bin/check-skills.mjs                       # skill frontmatter and emoji check
 bun tests/milestone-pipeline.integration.mjs   # milestone pipeline with supplied validation results
-bun tests/guide-contract.integration.mjs       # agent guide contract steps; set RK_CLAUDE_BIN to also run the Claude Code permission cases
+bun tests/guide-contract.integration.mjs       # agent guide contract steps; set RK_CLAUDE_BIN to also run the Claude Code permission cases, and add --claude-binary-only to run those cases alone
 bun tests/validate-replay.integration.mjs      # validator replay runner with a stub CLI (needs a Linux container runtime)
 bun tests/comment-authors.integration.mjs     # trusted comment author list that the Claude run workflow builds for push-capable routes
 bun tests/served-model.integration.mjs        # cli-dispatch served-model script against fixture Codex session logs

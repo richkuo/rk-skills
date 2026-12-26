@@ -71,4 +71,4 @@ jobs:
           [ "$GOT" = "$VERSION" ] || { echo "::error::Installed Claude Code $GOT, expected $VERSION."; exit 1; }
           echo "RK_CLAUDE_BIN=$HOME/.local/bin/claude" >> "$GITHUB_ENV"
 
-      - run: bun tests/guide-contract.integration.mjs
+      - run: bun tests/guide-contract.integration.mjs --claude-binary-only

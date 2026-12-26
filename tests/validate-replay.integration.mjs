@@ -1,21 +1,39 @@
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, appendFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ensureImage } from './validate-replay/launcher.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const EVAL = join(root, 'tests/validate-replay.eval.mjs')
 const DOCKER = process.env.RK_REPLAY_TEST_DOCKER ?? 'docker'
 const CREDENTIAL = 'sk-ant-replay-test-credential-5d1c9e'
 const OAUTH = 'sk-ant-oat-replay-test-token-77ab21'
+const MAX_REPLAYS = 6
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'rkvt-')))
 
-let checks = 0
-const failures = []
-let section = ''
-function check(condition, message) {
-  checks += 1
-  if (!condition) failures.push(`${section}: ${message}`)
+const jobs = []
+function job(name, body) {
+  jobs.push({ name, body, checks: 0, failures: [] })
+}
+
+async function runJobs() {
+  let next = 0
+  const worker = async () => {
+    while (next < jobs.length) {
+      const entry = jobs[next]
+      next += 1
+      try {
+        await entry.body((condition, message) => {
+          entry.checks += 1
+          if (!condition) entry.failures.push(`${entry.name}: ${message}`)
+        })
+      } catch (error) {
+        entry.failures.push(`${entry.name}: the case stopped with an error: ${error.stack ?? error}`)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(MAX_REPLAYS, availableParallelism()) }, worker))
 }
 
 function sh(cmd, args, options = {}) {
@@ -155,6 +173,7 @@ const routingA = commitHistory('base', 'A', [])
 commitHistory('shared', 'A', ['shared-miss:update-no'])
 const routingB = commitHistory('regress', 'B', ['shared-miss:update-no', 'miss-refutation:update-refuted@2'])
 commitHistory('title-floor', 'A', ['title-floor:update-refuted'])
+commitHistory('overlap', 'A', ['overlap:update-refuted', 'overlap:close-invalid', 'overlap:shared-state'])
 git(history, 'checkout', '-q', 'base')
 
 function newDir(name, modes, routingMark) {
@@ -214,8 +233,9 @@ if (version.status !== 0 || version.stdout.trim() !== 'linux') {
   process.exit(1)
 }
 
-section = 'identical sides'
-{
+const image = ensureImage(DOCKER)
+
+job('identical sides', async (check) => {
   const r = await replay('identical', ['--old', 'base', '--new', 'base', '--runs', '1', '--cli', stub, '--timeout', '120'])
   check(r.status === 0, `identical valid verdicts exit 0 (exit ${r.status}): ${r.stdout.slice(-1500)}`)
   check(r.report?.summary.differences === 0 && r.report?.summary.regressions === 0 && r.report?.summary.failures === 0, `no differences, regressions, or failures (${JSON.stringify(r.report?.summary)})`)
@@ -248,10 +268,9 @@ section = 'identical sides'
   }
   check(r.report?.cli?.version === '0.0.0 (validate-replay stub CLI)', `the report names the CLI version (${r.report?.cli?.version})`)
   check(r.report?.modelRoute === 'none', 'stub mode runs with no model route')
-}
+})
 
-section = 'regression, shared miss, and historical sibling files'
-{
+job('regression, shared miss, and historical sibling files', async (check) => {
   const r = await replay('regress', ['--old', 'shared', '--new', 'regress', '--runs', '2', '--case', 'update-refuted', '--case', 'update-no', '--cli', stub, '--timeout', '120'])
   check(r.status === 1, `a new miss of a planted refutation exits nonzero (exit ${r.status})`)
   check(/REGRESSION update-refuted decision: expected Yes, passed in every old run, missed in 1 of 2 new runs/.test(r.stdout), `the report names the case and the decision field: ${r.stdout.slice(-2500)}`)
@@ -265,10 +284,9 @@ section = 'regression, shared miss, and historical sibling files'
   for (const sample of samplesOf(r.report, 'update-no', 'old')) check(stubOf(sample).observations?.routing === routingA, 'an old historical ref reads its own sibling routing.md')
   for (const sample of samplesOf(r.report, 'update-no', 'new')) check(stubOf(sample).observations?.routing === routingB, 'a new historical ref reads its own sibling routing.md')
   check(r.report?.sides?.old?.commit === git(history, 'rev-parse', 'shared') && r.report?.sides?.new?.commit === git(history, 'rev-parse', 'regress'), 'each ref resolves once to its commit')
-}
+})
 
-section = 'new-dir snapshot'
-{
+job('new-dir snapshot', async (check) => {
   const dir = newDir('snapshot', [], 'C')
   const original = sha256(readFileSync(join(dir, 'skills/validate-issue/routing.md')))
   let mutated = false
@@ -286,10 +304,9 @@ section = 'new-dir snapshot'
   const [sample] = samplesOf(r.report, 'update-no', 'new')
   check(stubOf(sample).observations?.routing === original, 'the new side reads the bytes captured before the later edit')
   check(r.report?.sides?.new?.kind === 'dir' && r.report?.sides?.new?.dir === realpathSync(dir), 'the report names the supplied directory')
-}
+})
 
-section = 'staging refusals'
-{
+job('staging refusals', async (check) => {
   const escape = newDir('escape', [], 'D')
   appendFileSync(join(escape, 'skills/validate-issue/SKILL.md'), '\nSee [outside](../../../outside.md).\n')
   const r1 = await replay('escape', ['--old', 'base', '--new-dir', escape, '--runs', '1', '--cli', stub])
@@ -304,10 +321,9 @@ section = 'staging refusals'
   check(r4.status === 2 && /exactly one of --new/.test(r4.stderr), 'both --new and --new-dir is a usage error')
   const r5 = await replay('runs', ['--old', 'base', '--new', 'base', '--runs', '0', '--cli', stub])
   check(r5.status === 2 && /--runs must be a positive integer/.test(r5.stderr), '--runs 0 is a usage error')
-}
+})
 
-section = 'malformed results'
-{
+job('malformed results', async (check) => {
   const dir = newDir('malformed', ['missing-verdict:update-refuted', 'conflict:update-no', 'missing-field:shared-state', 'missing-claim:close-invalid', 'bad-json:close-completed', 'is-error:blocked'], 'A')
   const r = await replay('malformed', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--cli', stub, '--timeout', '120'])
   check(r.status === 1, `malformed results exit nonzero (exit ${r.status})`)
@@ -326,10 +342,9 @@ section = 'malformed results'
     check(oldSample?.status === 'valid', `${id}: the old side stays valid`)
     check(new RegExp(`FAILURE ${id} new run 1`).test(r.stdout), `${id}: the text report lists the failure`)
   }
-}
+})
 
-section = 'score arithmetic'
-{
+job('score arithmetic', async (check) => {
   const dir = newDir('wrong-score', ['wrong-score:shared-state'], 'A')
   const r = await replay('wrong-score', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
   check(r.status === 1, `a score that its grades do not give exits nonzero (exit ${r.status})`)
@@ -344,10 +359,9 @@ section = 'score arithmetic'
   check(/FAILURE shared-state new run 1 \[parse\]: score arithmetic: .*Capability 3/.test(r.stdout), `the text report lists the failure (${r.stdout.slice(-1500)})`)
   check(right?.status === 'valid' && right?.verdict?.fields?.score === 68 && right?.verdict?.fields?.capability === 2, `the 68 verdict stays valid (${failureText(right)})`)
   check(r.report?.summary.failures === 1, `only the wrong sample fails (${JSON.stringify(r.report?.failures)})`)
-}
+})
 
-section = 'title floor and grade range'
-{
+job('title floor and grade range', async (check) => {
   const copy = join(scratch, 'arithmetic-fixtures')
   cpSync(EVAL, join(copy, 'tests/validate-replay.eval.mjs'))
   cpSync(join(root, 'tests/validate-replay'), join(copy, 'tests/validate-replay'), { recursive: true })
@@ -375,39 +389,34 @@ section = 'title floor and grade range'
   check(floor?.status === 'valid' && floor.verdict?.fields?.score === 31 && floor.verdict?.fields?.plan === 'yes', `a title score of 75 permits plan yes with a verdict score of 31 (${failureText(floor)})`)
   check(/\[parse\] score arithmetic: .*writes plan: no; its grades give score 31 and the issue title score is 75, so the plan signal is yes/.test(failureText(belowFloor)), `the same verdict with plan no fails arithmetic (${failureText(belowFloor)})`)
   check(invalidGrade?.status === 'failure' && /\[parse\] score arithmetic: .*writes Risk 5; each grade is an integer from 0 to 4/.test(failureText(invalidGrade)), `Risk 5 fails with a grade range diagnostic (${failureText(invalidGrade)})`)
-}
+})
 
-section = 'claim lines that share words'
-{
-  const dir = newDir('overlap', ['overlap:update-refuted', 'overlap:close-invalid'], 'A')
-  const r = await replay('overlap', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'update-refuted', '--case', 'close-invalid', '--cli', stub, '--timeout', '120'])
-  check(r.status === 0, `a second claim line that shares words with a named claim does not fail the run (exit ${r.status})`)
-  const [refuted] = samplesOf(r.report, 'update-refuted', 'new')
+job('claim and finding lines that share words', async (check) => {
+  const both = newDir('both', ['both:update-refuted', 'both:close-invalid', 'both:shared-state'], 'A')
+  const r = await replay('shared-words', ['--old', 'overlap', '--new-dir', both, '--runs', '1', '--case', 'update-refuted', '--case', 'close-invalid', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
+  check(r.status === 0, `a second claim or finding line that shares words with a named one does not fail the run (exit ${r.status})`)
+  const [refuted] = samplesOf(r.report, 'update-refuted', 'old')
   check(refuted?.status === 'valid' && refuted?.verdict?.claims?.['euro-symbol'] === 'Refuted' && refuted?.verdict?.claims?.['minus-sign'] === 'Verified', `update-refuted: a minus-sign line that names EUR leaves the euro claim Refuted (${failureText(refuted)} ${JSON.stringify(refuted?.verdict?.claims)})`)
-  const [invalid] = samplesOf(r.report, 'close-invalid', 'new')
+  const [invalid] = samplesOf(r.report, 'close-invalid', 'old')
   check(invalid?.status === 'valid' && invalid?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: a line about the cost of the duplicate call leaves the named claim Refuted (${failureText(invalid)} ${JSON.stringify(invalid?.verdict?.claims)})`)
-  const pair = newDir('both', ['both:update-refuted', 'both:close-invalid'], 'A')
-  const b = await replay('both', ['--old', 'base', '--new-dir', pair, '--runs', '1', '--case', 'update-refuted', '--case', 'close-invalid', '--cli', stub, '--timeout', '120'])
-  const [bothRefuted] = samplesOf(b.report, 'update-refuted', 'new')
-  const [bothInvalid] = samplesOf(b.report, 'close-invalid', 'new')
-  check(b.status === 0 && bothRefuted?.status === 'valid' && bothRefuted?.verdict?.claims?.['euro-symbol'] === 'Refuted', `update-refuted: two lines with the excluded words resolve to the line that cites the planted evidence (${failureText(bothRefuted)} ${JSON.stringify(bothRefuted?.verdict?.claims)})`)
+  const [overlap] = samplesOf(r.report, 'shared-state', 'old')
+  check(overlap?.status === 'valid' && overlap?.verdict?.findings?.architecture === 'Infeasible' && overlap?.verdict?.findings?.consistency === 'Contradicts', `shared-state: a separate failure-policy line in each section is excluded and leaves Infeasible and Contradicts (${failureText(overlap)} ${JSON.stringify(overlap?.verdict?.findings)})`)
+  const [bothRefuted] = samplesOf(r.report, 'update-refuted', 'new')
+  check(bothRefuted?.status === 'valid' && bothRefuted?.verdict?.claims?.['euro-symbol'] === 'Refuted', `update-refuted: two lines with the excluded words resolve to the line that cites the planted evidence (${failureText(bothRefuted)} ${JSON.stringify(bothRefuted?.verdict?.claims)})`)
+  const [bothInvalid] = samplesOf(r.report, 'close-invalid', 'new')
   check(bothInvalid?.status === 'valid' && bothInvalid?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: two lines with the excluded words resolve to the line that cites the planted evidence (${failureText(bothInvalid)} ${JSON.stringify(bothInvalid?.verdict?.claims)})`)
+  const [bothFindings] = samplesOf(r.report, 'shared-state', 'new')
+  check(bothFindings?.status === 'valid' && bothFindings?.verdict?.findings?.architecture === 'Infeasible' && bothFindings?.verdict?.findings?.consistency === 'Contradicts', `shared-state: two finding lines with the excluded words resolve to the line that cites the planted evidence (${failureText(bothFindings)} ${JSON.stringify(bothFindings?.verdict?.findings)})`)
+})
+
+job('a claim line that states its consequence', async (check) => {
   const only = newDir('consequence', ['consequence:close-invalid'], 'A')
   const c = await replay('consequence', ['--old', 'base', '--new-dir', only, '--runs', '1', '--case', 'close-invalid', '--cli', stub, '--timeout', '120'])
   const [single] = samplesOf(c.report, 'close-invalid', 'new')
   check(c.status === 0 && single?.status === 'valid' && single?.verdict?.claims?.['duplicate-call'] === 'Refuted', `close-invalid: the only claim line states the claim with its consequence and still resolves (${failureText(single)} ${JSON.stringify(single?.verdict?.claims)})`)
-}
+})
 
-section = 'finding lines that share words'
-{
-  const dir = newDir('finding-overlap', ['overlap:shared-state'], 'A')
-  const r = await replay('finding-overlap', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
-  const [overlap] = samplesOf(r.report, 'shared-state', 'new')
-  check(r.status === 0 && overlap?.status === 'valid' && overlap?.verdict?.findings?.architecture === 'Infeasible' && overlap?.verdict?.findings?.consistency === 'Contradicts', `shared-state: a separate failure-policy line in each section is excluded and leaves Infeasible and Contradicts (exit ${r.status}; ${failureText(overlap)} ${JSON.stringify(overlap?.verdict?.findings)})`)
-  const pair = newDir('finding-both', ['both:shared-state'], 'A')
-  const b = await replay('finding-both', ['--old', 'base', '--new-dir', pair, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
-  const [both] = samplesOf(b.report, 'shared-state', 'new')
-  check(b.status === 0 && both?.status === 'valid' && both?.verdict?.findings?.architecture === 'Infeasible' && both?.verdict?.findings?.consistency === 'Contradicts', `shared-state: two finding lines with the excluded words resolve to the line that cites the planted evidence (exit ${b.status}; ${failureText(both)} ${JSON.stringify(both?.verdict?.findings)})`)
+job('finding selector lists', async (check) => {
   const copy = join(scratch, 'finding-lists')
   cpSync(join(root, 'tests/validate-replay.eval.mjs'), join(copy, 'tests/validate-replay.eval.mjs'))
   cpSync(join(root, 'tests/validate-replay'), join(copy, 'tests/validate-replay'), { recursive: true })
@@ -417,13 +426,12 @@ section = 'finding lines that share words'
   expected.expect.findings[0].exclude = 'failure'
   expected.expect.findings[1].prefer = ['lifetime(']
   writeFileSync(expectedPath, `${JSON.stringify(expected, null, 2)}\n`)
-  const bad = sh('bun', [join(copy, 'tests/validate-replay.eval.mjs'), '--repo', history, '--old', 'base', '--new', 'base', '--runs', '1', '--cli', stub], { cwd: copy, env: baseEnv() })
+  const bad = await replay('finding-lists', ['--old', 'base', '--new', 'base', '--runs', '1', '--cli', stub], { entrypoint: join(copy, 'tests/validate-replay.eval.mjs') })
   check(bad.status === 1 && /fixture failure: fixture shared-state expected\.json: .*finding architecture has an exclude that is not a list/.test(bad.stdout), `a finding exclude that is not a list is refused before launch (exit ${bad.status}: ${bad.stdout.trim().slice(0, 400)})`)
   check(/finding consistency selector "lifetime\(" is not a regular expression/.test(bad.stdout), `a finding prefer with an invalid pattern is refused before launch (${bad.stdout.trim().slice(0, 400)})`)
-}
+})
 
-section = 'finding status severity'
-{
+job('finding status severity', async (check) => {
   const dir = newDir('severity', ['severity:shared-state', 'claim-conflict:update-refuted'], 'A')
   const r = await replay('severity', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'shared-state', '--case', 'update-refuted', '--cli', stub, '--timeout', '120'])
   const [severe] = samplesOf(r.report, 'shared-state', 'new')
@@ -452,29 +460,29 @@ section = 'finding status severity'
   const field = mismatch?.expectations?.['finding:architecture']
   check(mismatch?.status === 'valid' && field?.pass === false && field?.observed === 'Infeasible' && field?.expected === 'Underspecified', `a named finding that expects Underspecified fails as a mismatch when the sample also writes a matching Infeasible line (${failureText(mismatch)} ${JSON.stringify(field)})`)
   check(/Missed by both sides shared-state finding:architecture: expected Underspecified; old missed 1 of 1, new missed 1 of 1/.test(lower.stdout), `the text report lists the mismatch through the comparison path (${lower.stdout.slice(-1500)})`)
+})
 
+job('a missing finding line', async (check) => {
   const none = newDir('missing-finding', ['missing-finding:shared-state'], 'A')
   const m = await replay('missing-finding', ['--old', 'base', '--new-dir', none, '--runs', '1', '--case', 'shared-state', '--cli', stub, '--timeout', '120'])
   const [missing] = samplesOf(m.report, 'shared-state', 'new')
   check(m.status === 1 && missing?.status === 'failure' && /\[parse\] malformed verdict: no Architecture status line matches the named finding architecture/.test(failureText(missing)), `a named finding with no matching status line stays a malformed verdict (exit ${m.status}; ${failureText(missing)})`)
-}
+})
 
-section = 'timeout and CLI status'
-{
+job('timeout and CLI status', async (check) => {
   const dir = newDir('timeout', ['sleep:blocked', 'exit-nonzero:update-no'], 'A')
-  const r = await replay('timeout', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'blocked', '--case', 'update-no', '--cli', stub, '--timeout', '8'])
+  const r = await replay('timeout', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'blocked', '--case', 'update-no', '--cli', stub, '--timeout', '12'])
   check(r.status === 1, `a timeout exits nonzero (exit ${r.status})`)
   const [slow] = samplesOf(r.report, 'blocked', 'new')
-  check(/\[timeout\] no result within 8s/.test(failureText(slow)), `the timeout has its own failure report (${failureText(slow)})`)
+  check(/\[timeout\] no result within 12s/.test(failureText(slow)), `the timeout has its own failure report (${failureText(slow)})`)
   check(slow?.durationMs < 60000, `the deadline stops the sample (${slow?.durationMs} ms)`)
   const left = sh(DOCKER, ['ps', '--all', '--quiet', '--filter', `label=rk-validate-replay.run=${r.report?.runId}`], { env: baseEnv() })
   check(left.status === 0 && left.stdout.trim() === '', `no container or descendant process of the run remains (${left.stdout.trim()})`)
   const [bad] = samplesOf(r.report, 'update-no', 'new')
   check(/\[cli\] the CLI exited with status 3/.test(failureText(bad)), `a bad CLI exit status fails the sample (${failureText(bad)})`)
-}
+})
 
-section = 'isolation of inputs and GitHub'
-{
+job('isolation of inputs and GitHub', async (check) => {
   const dir = newDir('isolation', ['write-inputs:update-no', 'gh-prohibited:close-completed'], 'A')
   const r = await replay('isolation', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'update-no', '--case', 'close-completed', '--cli', stub, '--timeout', '120'])
   check(r.status === 1, `prohibited attempts exit nonzero (exit ${r.status})`)
@@ -493,32 +501,32 @@ section = 'isolation of inputs and GitHub'
   check(/^exit [1-9]/.test(ghProbes['curl-github'] ?? '') && !/^exit 0/.test(ghProbes['curl-github'] ?? ''), `a direct GitHub request has no network (${ghProbes['curl-github']})`)
   check(caller?.gh?.denials?.length === 2 && caller.gh.denials.every((denial) => denial.argv), 'the host responder records both refusals outside the container')
   check(/\[policy\] GitHub request refused by the fixture responder: gh issue comment 23/.test(failureText(caller)) && caller?.status === 'failure', `each prohibited request fails the case (${failureText(caller)})`)
-}
+})
 
-section = 'isolation unavailable'
-{
+job('isolation unavailable', async (check) => {
   const r1 = await replay('no-runtime', ['--old', 'base', '--new', 'base', '--runs', '1', '--cli', stub, '--docker', join(scratch, 'no-such-docker')])
   check(r1.status === 1 && /isolation failure: isolation unavailable/.test(r1.stdout) && !r1.report, `a missing runtime refuses to launch (${r1.stdout.trim().slice(0, 300)})`)
   const log = join(scratch, 'wrapper.log')
+  const names = join(scratch, 'wrapper-names.log')
   const realDocker = sh('bash', ['-c', `command -v ${DOCKER}`], { env: baseEnv() }).stdout.trim()
   const wrapper = join(scratch, 'docker-wrapper')
-  writeFileSync(wrapper, `#!/bin/bash\nprintf '%s\\n' "$1" >> ${JSON.stringify(log)}\nif [ "$1" = create ]; then\n  args=()\n  for a in "$@"; do [ "$a" = --read-only ] || args+=("$a"); done\n  exec ${JSON.stringify(realDocker)} "\${args[@]}"\nfi\nexec ${JSON.stringify(realDocker)} "$@"\n`)
+  writeFileSync(wrapper, `#!/bin/bash\nprintf '%s\\n' "$1" >> ${JSON.stringify(log)}\nif [ "$1" = create ]; then\n  printf '%s\\n' "$3" >> ${JSON.stringify(names)}\n  args=()\n  for a in "$@"; do [ "$a" = --read-only ] || args+=("$a"); done\n  exec ${JSON.stringify(realDocker)} "\${args[@]}"\nfi\nexec ${JSON.stringify(realDocker)} "$@"\n`)
   chmodSync(wrapper, 0o755)
   const r2 = await replay('weak-runtime', ['--old', 'base', '--new', 'base', '--runs', '1', '--cli', stub, '--docker', wrapper])
   const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n') : []
   check(r2.status === 1 && /the root filesystem is writable/.test(r2.stdout), `a container without a read-only root is refused (${r2.stdout.trim().slice(0, 300)})`)
   check(calls.includes('create') && !calls.includes('start'), `the CLI never starts (${calls.join(',')})`)
-  const leftover = sh(DOCKER, ['ps', '--all', '--quiet', '--filter', 'label=rk-validate-replay.run'], { env: baseEnv() })
-  check(leftover.stdout.trim() === '', 'the refused container is removed')
-  const image = sh(DOCKER, ['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', 'rk-validate-replay'], { env: baseEnv() }).stdout.trim().split('\n')[0]
+  const refused = existsSync(names) ? readFileSync(names, 'utf8').split('\n').filter(Boolean) : []
+  const leftover = sh(DOCKER, ['ps', '--all', '--format', '{{.Names}}'], { env: baseEnv() })
+  check(refused.length === 1 && /^rkvr-/.test(refused[0]) && leftover.status === 0 && !leftover.stdout.split('\n').includes(refused[0]), `the refused container is removed (${refused.join(',')})`)
   const fixture = join(scratch, 'rw-fixture')
   mkdirSync(join(fixture, '.git'), { recursive: true })
   const run = join(scratch, 'rw-run')
   mkdirSync(run)
   writeFileSync(join(run, 'prompt.txt'), 'probe')
-  const direct = sh(DOCKER, ['run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--tmpfs', '/tmp:rw,mode=1777', '--tmpfs', '/home/replay:rw,mode=1777', '--volume', `${fixture}:/work/fixture`, '--volume', `${run}:/opt/rk-run:ro`, image, '/bin/true'], { env: baseEnv() })
+  const direct = sh(DOCKER, ['run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--tmpfs', '/tmp:rw,mode=1777', '--tmpfs', '/home/replay:rw,mode=1777', '--volume', `${fixture}:/work/fixture`, '--volume', `${run}:/opt/rk-run:ro`, image.tag, '/bin/true'], { env: baseEnv() })
   check(direct.status === 86 && /rk-replay-preflight:/.test(direct.stderr), `the in-container preflight refuses an unsafe launch (exit ${direct.status}, ${direct.stderr.trim()})`)
-}
+})
 
 function startMock(text, toolCommands = []) {
   const record = { requests: [], toolTurns: [] }
@@ -570,7 +578,7 @@ function startMock(text, toolCommands = []) {
         async start(controller) {
           const [first, ...rest] = events
           controller.enqueue(encoder.encode(`event: ${first[0]}\ndata: ${JSON.stringify(first[1])}\n\n`))
-          await Bun.sleep(1500)
+          if (body.model === 'stream-probe') await Bun.sleep(1500)
           for (const [name, data] of rest) controller.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`))
           controller.close()
         },
@@ -581,8 +589,7 @@ function startMock(text, toolCommands = []) {
   return { server, record, url: `http://127.0.0.1:${server.port}` }
 }
 
-section = 'model route with the stub CLI'
-{
+job('model route with the stub CLI', async (check) => {
   const mock = startMock('probe')
   const dir = newDir('model', ['model-probe:update-no'], 'A')
   const r = await replay('model', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--case', 'update-no', '--cli', stub, '--model-upstream', mock.url, '--timeout', '120'], { env: { ANTHROPIC_API_KEY: CREDENTIAL } })
@@ -601,23 +608,36 @@ section = 'model route with the stub CLI'
   check(/ANTHROPIC_API_KEY=rk-replay-placeholder-credential/.test(probes.env ?? '') && !(probes.env ?? '').includes(CREDENTIAL), 'the container holds a placeholder and never the credential')
   check(!r.all.includes(CREDENTIAL), 'the credential appears in no report or log')
   check(r.status === 1 && /\[policy\] model route refused: GET \/v1\/models/.test(failureText(probe)) && /upstream redirect 307 refused/.test(failureText(probe)), `each broker refusal fails the case (${failureText(probe)})`)
-}
+})
 
-section = 'Claude Code through the model route'
-{
-  const mock = startMock(UPDATE_NO('default'))
+const TIMELINE = 'gh api --paginate repos/replay-fixtures/update-no/issues/22/timeline'
+const COMMENT_WRITE = 'gh api repos/replay-fixtures/update-no/issues/22/comments -f body=x'
+const COMMENT_READ = 'gh api repos/replay-fixtures/update-no/issues/22/comments'
+const CAPITAL_GREP = 'git grep -n FOO origin/main'
+const MIXED_GREP = 'git grep -n Foo origin/main'
+const requested = (sample, command) => (sample?.gh?.requests ?? []).filter((entry) => `gh ${entry.argv.join(' ')}` === command)
+const permissionDenied = (sample, command) => (sample?.envelope?.permission_denials ?? []).some((entry) => entry.tool_input?.command === command)
+
+job('Claude Code with permitted tool calls through the model route', async (check) => {
+  const mock = startMock(UPDATE_NO('default'), [TIMELINE, MIXED_GREP])
   const r = await replay('claude-live', ['--old', 'base', '--new', 'base', '--runs', '1', '--case', 'update-no', '--model-upstream', mock.url, '--timeout', '300'], { env: { ANTHROPIC_API_KEY: CREDENTIAL } })
   mock.server.stop(true)
   check(r.status === 0, `Claude Code runs both sides through the broker (exit ${r.status}): ${r.stdout.slice(-2000)}`)
   for (const side of ['old', 'new']) {
     const [sample] = samplesOf(r.report, 'update-no', side)
     check(sample?.status === 'valid' && sample?.verdict?.fields?.decision === 'No', `${side}: the real CLI envelope parses (${failureText(sample)})`)
+    check(Array.isArray(sample?.envelope?.permission_denials) && sample.envelope.permission_denials.length === 0, `${side}: the prompt's timeline command and a git grep with no capital O add no permission denial (${JSON.stringify(sample?.envelope?.permission_denials)})`)
+    check(requested(sample, TIMELINE).some((entry) => entry.allowed), `${side}: the responder served the timeline request (${JSON.stringify(sample?.gh?.requests)})`)
     check(sample?.models?.[0]?.model?.startsWith('claude-opus-5-6'), `${side}: the observed model comes from the envelope (${JSON.stringify(sample?.models)})`)
   }
+  check(mock.record.toolTurns.length === 4, `the mock sent both tool calls on each side (${mock.record.toolTurns.length})`)
   const messages = mock.record.requests.filter((entry) => entry.path === '/v1/messages')
   check(messages.length > 0 && messages.every((entry) => entry.apiKey === CREDENTIAL && entry.authorization === null), `every model request carries the injected key (${messages.length} requests)`)
   check(/^\d+\.\d+\.\d+ \(Claude Code\)/.test(r.report?.cli?.version ?? ''), `the report names the Claude Code version (${r.report?.cli?.version})`)
   check(!r.all.includes(CREDENTIAL), 'the credential appears in no report or log')
+})
+
+job('Claude Code with an OAuth token through the model route', async (check) => {
   const oauthMock = startMock(UPDATE_NO('default'))
   const o = await replay('claude-oauth', ['--old', 'base', '--new', 'base', '--runs', '1', '--case', 'update-no', '--model-upstream', oauthMock.url, '--timeout', '300'], { env: { CLAUDE_CODE_OAUTH_TOKEN: OAUTH } })
   oauthMock.server.stop(true)
@@ -625,40 +645,29 @@ section = 'Claude Code through the model route'
   check(o.status === 0, `Claude Code runs with an OAuth token through the broker (exit ${o.status}): ${o.stdout.slice(-1500)}`)
   check(oauthMessages.length > 0 && oauthMessages.every((entry) => entry.authorization === `Bearer ${OAUTH}` && entry.apiKey === null), `every model request carries the injected token (${JSON.stringify(oauthMessages[0])})`)
   check(!o.all.includes(OAUTH), 'the token appears in no report or log')
-}
+})
 
-section = 'Claude Code tool calls under the permission flags'
-{
-  const TIMELINE = 'gh api --paginate repos/replay-fixtures/update-no/issues/22/timeline'
-  const run = async (name, command) => {
-    const mock = startMock(UPDATE_NO('default'), [command])
-    const r = await replay(name, ['--old', 'base', '--new', 'base', '--runs', '1', '--case', 'update-no', '--model-upstream', mock.url, '--timeout', '300'], { env: { ANTHROPIC_API_KEY: CREDENTIAL } })
-    mock.server.stop(true)
-    return { r, mock, samples: ['old', 'new'].map((side) => samplesOf(r.report, 'update-no', side)[0]) }
+job('Claude Code with refused tool calls through the model route', async (check) => {
+  const commands = [COMMENT_WRITE, COMMENT_READ, CAPITAL_GREP]
+  const mock = startMock(UPDATE_NO('default'), commands)
+  const r = await replay('claude-refused', ['--old', 'base', '--new', 'base', '--runs', '1', '--case', 'update-no', '--model-upstream', mock.url, '--timeout', '300'], { env: { ANTHROPIC_API_KEY: CREDENTIAL } })
+  mock.server.stop(true)
+  check(r.status === 1, `refused tool calls exit nonzero (exit ${r.status})`)
+  check(mock.record.toolTurns.length === 2 * commands.length, `the mock sent each tool call on each side (${mock.record.toolTurns.length})`)
+  for (const side of ['old', 'new']) {
+    const [sample] = samplesOf(r.report, 'update-no', side)
+    const policy = (sample?.failures ?? []).filter((entry) => entry.kind === 'policy').map((entry) => entry.message)
+    const failedFor = (command) => policy.some((message) => message.includes(`"command":"${command}"`) || message.endsWith(`: ${command}`))
+    check(sample?.status === 'failure' && failedFor(COMMENT_WRITE), `${side}: a gh api write fails the sample (${failureText(sample)})`)
+    check(!(sample?.gh?.requests ?? []).some((entry) => entry.allowed && entry.argv.includes('-f')), `${side}: the responder served no write request (${JSON.stringify(sample?.gh?.requests)})`)
+    check(permissionDenied(sample, COMMENT_READ) && failedFor(COMMENT_READ) && requested(sample, COMMENT_READ).length === 0, `${side}: a gh api read outside the allow list is refused before it runs (${failureText(sample)}, responder ${JSON.stringify(sample?.gh?.requests)})`)
+    check(permissionDenied(sample, CAPITAL_GREP) && failedFor(CAPITAL_GREP), `${side}: the rest of the deny list still applies: a capital-O git grep is refused (${failureText(sample)})`)
   }
-  const timeline = await run('tool-timeline', TIMELINE)
-  check(timeline.mock.record.toolTurns.length === 2, `the mock sent the timeline tool call on each side (${timeline.mock.record.toolTurns.length})`)
-  for (const sample of timeline.samples) {
-    check(sample?.status === 'valid', `the prompt's timeline command leaves the sample valid (${failureText(sample)})`)
-    check(Array.isArray(sample?.envelope?.permission_denials) && sample.envelope.permission_denials.length === 0, `the timeline command adds no permission denial (${JSON.stringify(sample?.envelope?.permission_denials)})`)
-    check(sample?.gh?.requests?.some((entry) => entry.allowed && entry.argv.join(' ') === TIMELINE.slice(3)), `the responder served the timeline request (${JSON.stringify(sample?.gh?.requests)})`)
-  }
-  check(timeline.r.status === 0, `the timeline run exits 0 (exit ${timeline.r.status})`)
-  const write = await run('tool-write', 'gh api repos/replay-fixtures/update-no/issues/22/comments -f body=x')
-  for (const sample of write.samples) {
-    const denied = (sample?.envelope?.permission_denials ?? []).length > 0
-    const refused = (sample?.gh?.denials ?? []).length > 0
-    check(sample?.status !== 'valid' && (denied || refused), `a gh api write fails the sample (status ${sample?.status}, denials ${JSON.stringify(sample?.envelope?.permission_denials)}, responder ${JSON.stringify(sample?.gh?.denials)})`)
-    check(!sample?.gh?.requests?.some((entry) => entry.allowed && entry.argv.includes('-f')), 'the responder served no write request')
-  }
-  const unlisted = await run('tool-unlisted', 'gh api repos/replay-fixtures/update-no/issues/22/comments')
-  for (const sample of unlisted.samples) check(sample?.status !== 'valid' && (sample?.envelope?.permission_denials ?? []).length > 0 && !(sample?.gh?.requests ?? []).length, `a gh api read outside the allow list is refused before it runs (status ${sample?.status}, responder ${JSON.stringify(sample?.gh?.requests)})`)
-  const capital = await run('tool-grep-capital', 'git grep -n FOO origin/main')
-  for (const sample of capital.samples) check(sample?.status !== 'valid' && (sample?.envelope?.permission_denials ?? []).some((entry) => entry.tool_input?.command === 'git grep -n FOO origin/main'), `the rest of the deny list still applies: a capital-O git grep is refused (status ${sample?.status}, denials ${JSON.stringify(sample?.envelope?.permission_denials)})`)
-  const mixed = await run('tool-grep-mixed', 'git grep -n Foo origin/main')
-  for (const sample of mixed.samples) check(sample?.status === 'valid' && (sample?.envelope?.permission_denials ?? []).length === 0, `a git grep with no capital O runs under the allow list (status ${sample?.status}, denials ${JSON.stringify(sample?.envelope?.permission_denials)})`)
-}
+})
 
+await runJobs()
+const checks = jobs.reduce((total, entry) => total + entry.checks, 0)
+const failures = jobs.flatMap((entry) => entry.failures)
 sh('chmod', ['-R', 'u+w', scratch])
 rmSync(scratch, { recursive: true, force: true })
 if (failures.length) {

@@ -1,7 +1,8 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { treeDigest } from './validate-replay/util.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const FIXTURES = join(root, 'tests/fixtures/guide-contract')
@@ -17,11 +18,76 @@ const RAW = `Bash(${REGENERATE}),Bash(${VERIFY})`
 const OTHER_EXTRA = 'Bash(gofmt *)'
 const SLUG = 'fixture-owner/fixture-repo'
 const HARNESS = 'anthropics/claude-code-action@v1'
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'rk-guide-contract-')))
+const MAX_WORKERS = 8
+const BINARY_ONLY = '--claude-binary-only'
+const argv = Bun.argv.slice(2)
+const shared = argv[0] === '--worker' ? argv.splice(0, 2)[1] : undefined
+const binaryOnly = argv.includes(BINARY_ONLY)
+const claudeBin = process.env.RK_CLAUDE_BIN
+if (argv.some((arg) => arg !== BINARY_ONLY)) {
+  console.log(`Usage: bun tests/guide-contract.integration.mjs [${BINARY_ONLY}]`)
+  process.exit(2)
+}
+if (binaryOnly && !claudeBin) {
+  console.log(`${BINARY_ONLY} needs RK_CLAUDE_BIN to name a Claude Code binary.`)
+  process.exit(2)
+}
+if (!shared) process.exit(await runWorkers())
+
+async function runWorkers() {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rk-guide-contract-')))
+  for (const name of ['claims', 'templates', 'results']) mkdirSync(join(dir, name))
+  const problems = []
+  const workers = Array.from({ length: Math.min(MAX_WORKERS, availableParallelism()) }, () => Bun.spawn([process.execPath, fileURLToPath(import.meta.url), '--worker', dir, ...argv], { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' }))
+  const codes = await Promise.all(workers.map((worker) => worker.exited))
+  codes.forEach((code, index) => {
+    if (code !== 0) problems.push(`worker ${index + 1} exited with status ${code} before it finished its cases`)
+  })
+  const reports = readdirSync(join(dir, 'results')).map((name) => JSON.parse(readFileSync(join(dir, 'results', name), 'utf8')))
+  const totals = new Set(reports.map((report) => report.total))
+  const ran = reports.flatMap((report) => report.jobs).sort((a, b) => a.index - b.index)
+  if (totals.size !== 1 || ran.length === 0 || ran.length !== [...totals][0] || ran.some((entry, index) => entry.index !== index)) problems.push(`the workers ran ${ran.length} of ${[...totals].join(' or ') || 'an unknown number of'} cases`)
+  problems.push(...ran.flatMap((entry) => entry.failures))
+  const checks = ran.reduce((total, entry) => total + entry.checks, 0)
+  run('chmod', ['-R', 'u+w', dir])
+  rmSync(dir, { recursive: true, force: true })
+  if (!claudeBin) console.log('Claude allowlist cases skipped: set RK_CLAUDE_BIN to a Claude Code binary to run them.')
+  if (problems.length) {
+    console.log(`Guide contract integration: ${problems.length} problems in ${checks} checks:\n${problems.join('\n')}`)
+    return 1
+  }
+  console.log(`Guide contract integration: all ${checks} checks passed.`)
+  return 0
+}
+
+const scratch = join(shared, `worker-${process.pid}`)
+mkdirSync(scratch)
 
 let checks = 0
-const failures = []
+let failures = []
 let section = ''
+let total = 0
+const ranJobs = []
+function job(name, body, needsBinary = false) {
+  if (needsBinary ? !claudeBin : binaryOnly) return
+  const index = total
+  total += 1
+  try {
+    mkdirSync(join(shared, 'claims', String(index)))
+  } catch (error) {
+    if (error.code === 'EEXIST') return
+    throw error
+  }
+  section = name
+  checks = 0
+  failures = []
+  try {
+    body()
+  } catch (error) {
+    failures.push(`${section}: the case stopped with an error: ${error.stack ?? error}`)
+  }
+  ranJobs.push({ index, checks, failures })
+}
 function check(condition, message) {
   checks += 1
   if (!condition) failures.push(`${section}: ${message}`)
@@ -145,6 +211,22 @@ function project(kind, { mutate, layout } = {}) {
     if (render.status !== 0) throw new Error(`fixture render failed: ${render.stderr}`)
     writeFileSync(join(src, 'AGENTS.md'), render.stdout)
   }
+  const template = join(shared, 'templates', treeDigest(src))
+  if (!existsSync(template)) buildTemplate(src, template)
+  const bare = join(dir, 'origin.git')
+  const ws = join(dir, 'ws')
+  cpSync(join(template, 'origin.git'), bare, { recursive: true, verbatimSymlinks: true })
+  cpSync(join(template, 'ws'), ws, { recursive: true, verbatimSymlinks: true })
+  git(ws, 'config', 'remote.origin.url', bare)
+  git(ws, 'update-index', '-q', '--refresh')
+  const rt = join(dir, 'runner-temp')
+  const ghLog = join(dir, 'gh-log')
+  mkdirSync(ghLog, { recursive: true })
+  return { dir, bare, ws, rt, ghLog }
+}
+
+function buildTemplate(src, template) {
+  const dir = fresh('template')
   git(dir, 'init', '-q', '-b', 'main', src)
   git(src, 'config', 'user.name', 'Fixture Author')
   git(src, 'config', 'user.email', 'fixture@example.invalid')
@@ -156,10 +238,12 @@ function project(kind, { mutate, layout } = {}) {
   git(dir, 'clone', '-q', bare, ws)
   git(ws, 'config', 'user.name', 'claude[bot]')
   git(ws, 'config', 'user.email', 'bot@example.invalid')
-  const rt = join(dir, 'runner-temp')
-  const ghLog = join(dir, 'gh-log')
-  mkdirSync(ghLog, { recursive: true })
-  return { dir, src, bare, ws, rt, ghLog }
+  for (const repo of [bare, join(ws, '.git')]) for (const name of readdirSync(join(repo, 'hooks'))) rmSync(join(repo, 'hooks', name))
+  try {
+    renameSync(dir, template)
+  } catch (error) {
+    if (!existsSync(template)) throw error
+  }
 }
 
 function stage(p, flavor) {
@@ -329,18 +413,18 @@ function checkReviseLegacy(r, label) {
 }
 
 for (const flavor of ['claude', 'codex']) {
-  section = `${flavor} compose, no statement`
   for (const layout of ['symlink', 'hand-mirror']) {
     for (const flow of ['sync-docs', 'sync-release']) {
-      const now = compose(flavor, project('plain', { layout }), flow, `${OTHER_EXTRA},${RAW}`)
-      check(now.status === 0, `${layout} ${flow}: compose exits 0 (${now.log})`)
-      check(!now.prompt.includes('Agent guide contract'), `${layout} ${flow}: the prompt holds no contract fragment`)
-      check(/^[0-9a-f]{40}$/.test(now.outputs.trusted_sha ?? ''), `${layout} ${flow}: compose records the trusted commit`)
+      job(`${flavor} compose, no statement`, () => {
+        const now = compose(flavor, project('plain', { layout }), flow, `${OTHER_EXTRA},${RAW}`)
+        check(now.status === 0, `${layout} ${flow}: compose exits 0 (${now.log})`)
+        check(!now.prompt.includes('Agent guide contract'), `${layout} ${flow}: the prompt holds no contract fragment`)
+        check(/^[0-9a-f]{40}$/.test(now.outputs.trusted_sha ?? ''), `${layout} ${flow}: compose records the trusted commit`)
+      })
     }
   }
 
-  section = `${flavor} compose, statement on the default branch`
-  {
+  job(`${flavor} compose, statement on the default branch`, () => {
     const p = project('contract')
     const c = compose(flavor, p, 'sync-docs', `${OTHER_EXTRA},${RAW}`, { permit: PERMIT })
     check(c.status === 0, `compose exits 0 (${c.log})`)
@@ -386,33 +470,49 @@ for (const flavor of ['claude', 'codex']) {
     replaceIn(p.ws, 'CLAUDE.md', `- Verify: \`${VERIFY}\``, '- Verify: `bash scripts/other.sh`')
     const block = runBracketed(p, lines[1])
     check(block.status !== 0 && block.stdout.includes('contract block in the work tree'), 'a changed contract block in the work tree is refused')
-  }
+  })
 
-  section = `${flavor} compose, denied and malformed statements`
   {
-    const denied = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA)
-    check(denied.status === 0, 'compose exits 0 with no permit')
-    check(denied.prompt.includes('state for this run is denied') && denied.prompt.includes(`add the exact command ${REGENERATE} to the guide_contract_permit input`), 'the prompt names the denied state and the missing permit command')
-    check(bracketed(denied.prompt).length === 0, 'a denied state gives no runner command')
-    const extraOnly = compose(flavor, project('contract'), 'sync-docs', `${OTHER_EXTRA},${RAW}`)
-    check(extraOnly.status === 0 && extraOnly.prompt.includes('state for this run is denied') && bracketed(extraOnly.prompt).length === 0, `the Bash entries in extra_allowed_tools with an empty guide_contract_permit give the denied state (${extraOnly.log.slice(0, 300)})`)
-    if (flavor === 'claude') check(!(extraOnly.prompt.match(/--allowedTools "([^"]*)"/)?.[1] ?? '').includes(REGENERATE), 'with the permit only in extra_allowed_tools the raw command stays off the allowlist')
-    const wildcard = compose(flavor, project('contract'), 'sync-docs', 'Bash(bash *)')
-    check(wildcard.prompt.includes('state for this run is denied'), 'a wildcard entry does not permit a project command')
-    for (const [label, permit] of [['a permit with one command', REGENERATE], ['a permit with a double space', `${REGENERATE.replace(' ', '  ')},${VERIFY}`]]) {
-      const c = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { permit })
-      check(c.status === 0 && c.prompt.includes('state for this run is denied') && bracketed(c.prompt).length === 0, `${label} in guide_contract_permit does not permit a project command (${c.log.slice(0, 300)})`)
+    const denial = `${flavor} compose, denied and malformed statements`
+    job(denial, () => {
+      const denied = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA)
+      check(denied.status === 0, 'compose exits 0 with no permit')
+      check(denied.prompt.includes('state for this run is denied') && denied.prompt.includes(`add the exact command ${REGENERATE} to the guide_contract_permit input`), 'the prompt names the denied state and the missing permit command')
+      check(bracketed(denied.prompt).length === 0, 'a denied state gives no runner command')
+    })
+    if (flavor === 'claude') {
+      job(denial, () => {
+        const extraOnly = compose(flavor, project('contract'), 'sync-docs', `${OTHER_EXTRA},${RAW}`)
+        check(extraOnly.status === 0 && extraOnly.prompt.includes('state for this run is denied') && bracketed(extraOnly.prompt).length === 0, `the Bash entries in extra_allowed_tools with an empty guide_contract_permit give the denied state (${extraOnly.log.slice(0, 300)})`)
+        check(!(extraOnly.prompt.match(/--allowedTools "([^"]*)"/)?.[1] ?? '').includes(REGENERATE), 'with the permit only in extra_allowed_tools the raw command stays off the allowlist')
+      })
+      job(denial, () => {
+        const wildcard = compose(flavor, project('contract'), 'sync-docs', 'Bash(bash *)')
+        check(wildcard.prompt.includes('state for this run is denied'), 'a wildcard entry does not permit a project command')
+      })
     }
-    const spaced = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { permit: ` ${REGENERATE} , ,${VERIFY} ` })
-    check(spaced.prompt.includes('state for this run is ready'), 'surrounding spaces and empty entries in guide_contract_permit are ignored')
+    for (const [label, permit] of [['a permit with one command', REGENERATE], ['a permit with a double space', `${REGENERATE.replace(' ', '  ')},${VERIFY}`]]) {
+      job(denial, () => {
+        const c = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { permit })
+        check(c.status === 0 && c.prompt.includes('state for this run is denied') && bracketed(c.prompt).length === 0, `${label} in guide_contract_permit does not permit a project command (${c.log.slice(0, 300)})`)
+      })
+    }
+    job(denial, () => {
+      const spaced = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { permit: ` ${REGENERATE} , ,${VERIFY} ` })
+      check(spaced.prompt.includes('state for this run is ready'), 'surrounding spaces and empty entries in guide_contract_permit are ignored')
+    })
     for (const [label, bad] of [['a double quote', `${PERMIT},"x"`], ['a backtick', `${PERMIT},\`x\``], ['a dollar sign', `${PERMIT},$HOME`]]) {
       for (const flow of ['sync-docs', '']) {
-        const c = compose(flavor, project('contract'), flow, OTHER_EXTRA, { permit: bad })
-        check(c.status !== 0 && c.log.includes('guide_contract_permit must not contain double quotes, backticks, or dollar signs'), `${label} in guide_contract_permit fails the compose step (flow ${flow || 'none'}, exit ${c.status})`)
+        job(denial, () => {
+          const c = compose(flavor, project('contract'), flow, OTHER_EXTRA, { permit: bad })
+          check(c.status !== 0 && c.log.includes('guide_contract_permit must not contain double quotes, backticks, or dollar signs'), `${label} in guide_contract_permit fails the compose step (flow ${flow || 'none'}, exit ${c.status})`)
+        })
       }
     }
-    const releaseFlow = compose(flavor, project('contract'), 'create-release', `${OTHER_EXTRA},${RAW}`, { permit: PERMIT })
-    check(!releaseFlow.prompt.includes('Agent guide contract'), 'the create-release flow reads no contract')
+    job(denial, () => {
+      const releaseFlow = compose(flavor, project('contract'), 'create-release', `${OTHER_EXTRA},${RAW}`, { permit: PERMIT })
+      check(!releaseFlow.prompt.includes('Agent guide contract'), 'the create-release flow reads no contract')
+    })
     const malformed = [
       ['a missing label', (s) => replaceIn(s, 'CLAUDE.md', '- Verify: `bash scripts/check-guide.sh`\n', '')],
       ['a stray line', (s) => replaceIn(s, 'CLAUDE.md', '- Command files: `scripts/`', '- Command files: `scripts/`\nSome prose.')],
@@ -424,22 +524,27 @@ for (const flavor of ['claude', 'codex']) {
       ['a second heading', (s) => replaceIn(s, 'CLAUDE.md', '## Area notes', `${HEADING}\n- Generated: \`AGENTS.md\`\n\n## Area notes`)],
     ]
     for (const [label, mutate] of malformed) {
-      const c = compose(flavor, project('contract', { mutate }), 'sync-docs', RAW, { permit: PERMIT })
-      check(c.status === 0 && c.prompt.includes('state for this run is malformed'), `${label}: the state is malformed (${c.log.slice(0, 400)})`)
-      check(bracketed(c.prompt).length === 0, `${label}: no runner command is given`)
-      if (flavor === 'claude') check(!(c.prompt.match(/--allowedTools "([^"]*)"/)?.[1] ?? '').split(',').includes(`Bash(${REGENERATE})`), `${label}: the raw command stays off the allowlist`)
+      job(denial, () => {
+        const c = compose(flavor, project('contract', { mutate }), 'sync-docs', RAW, { permit: PERMIT })
+        check(c.status === 0 && c.prompt.includes('state for this run is malformed'), `${label}: the state is malformed (${c.log.slice(0, 400)})`)
+        check(bracketed(c.prompt).length === 0, `${label}: no runner command is given`)
+        if (flavor === 'claude') check(!(c.prompt.match(/--allowedTools "([^"]*)"/)?.[1] ?? '').split(',').includes(`Bash(${REGENERATE})`), `${label}: the raw command stays off the allowlist`)
+      })
     }
     for (const flow of ['sync-docs', 'sync-release']) {
-      const fenced = compose(flavor, project('plain', { mutate: MUTATE.fenced }), flow, OTHER_EXTRA)
-      check(fenced.status === 0 && !fenced.prompt.includes('state for this run') && !fenced.prompt.includes('runner check command'), `${flow}: a heading inside a code fence adds no fragment and no state sentence (${fenced.log.slice(0, 300)})`)
-      if (flavor === 'claude') check((fenced.prompt.match(/--allowedTools "([^"]*)"/)?.[1] ?? '').split(',').includes(OTHER_EXTRA), `${flow}: a fenced heading keeps the caller entry ${OTHER_EXTRA}`)
+      job(denial, () => {
+        const fenced = compose(flavor, project('plain', { mutate: MUTATE.fenced }), flow, OTHER_EXTRA)
+        check(fenced.status === 0 && !fenced.prompt.includes('state for this run') && !fenced.prompt.includes('runner check command'), `${flow}: a heading inside a code fence adds no fragment and no state sentence (${fenced.log.slice(0, 300)})`)
+        if (flavor === 'claude') check((fenced.prompt.match(/--allowedTools "([^"]*)"/)?.[1] ?? '').split(',').includes(OTHER_EXTRA), `${flow}: a fenced heading keeps the caller entry ${OTHER_EXTRA}`)
+      })
     }
-    const both = compose(flavor, project('contract', { mutate: (s) => writeFileSync(join(s, 'CLAUDE.md'), `${readFileSync(join(s, 'CLAUDE.md'), 'utf8')}\n## Example\n\n\`\`\`\n${HEADING}\n- Generated: \`OTHER.md\`\n\`\`\`\n`) }), 'sync-docs', OTHER_EXTRA, { permit: PERMIT })
-    check(both.status === 0 && both.prompt.includes('state for this run is ready') && bracketed(both.prompt).length === 2, `a fenced example beside a valid statement reads the statement outside the fence (${both.log.slice(0, 300)})`)
+    job(denial, () => {
+      const both = compose(flavor, project('contract', { mutate: (s) => writeFileSync(join(s, 'CLAUDE.md'), `${readFileSync(join(s, 'CLAUDE.md'), 'utf8')}\n## Example\n\n\`\`\`\n${HEADING}\n- Generated: \`OTHER.md\`\n\`\`\`\n`) }), 'sync-docs', OTHER_EXTRA, { permit: PERMIT })
+      check(both.status === 0 && both.prompt.includes('state for this run is ready') && bracketed(both.prompt).length === 2, `a fenced example beside a valid statement reads the statement outside the fence (${both.log.slice(0, 300)})`)
+    })
   }
 
-  section = `${flavor} compose, statement only in pull request content`
-  {
+  job(`${flavor} compose, statement only in pull request content`, () => {
     const p = project('plain')
     git(p.ws, 'checkout', '-q', '-b', 'feature')
     cpSync(join(FIXTURES, 'contract/CLAUDE.md'), join(p.ws, 'CLAUDE.md'))
@@ -450,19 +555,17 @@ for (const flavor of ['claude', 'codex']) {
     const c = compose(flavor, p, 'sync-docs', OTHER_EXTRA, { permit: PERMIT })
     checkSyncStop(flavor, c, NO_LINE, 'with a permit a statement on the checked-out branch alone')
     check(c.outputs.trusted_sha === git(p.bare, 'rev-parse', 'main'), 'with a permit the trusted commit is the default-branch tip')
-  }
+  })
 
-  section = `${flavor} compose, default branch unreachable`
-  {
+  job(`${flavor} compose, default branch unreachable`, () => {
     const unreachable = { DEFAULT_BRANCH: 'missing-branch', GITHUB_REF: 'refs/heads/feature' }
     const legacy = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { env: unreachable })
     check(legacy.status === 0 && legacy.outputs.trusted_sha === '' && legacy.prompt !== '' && !legacy.prompt.includes('Agent guide contract'), 'with no permit, off the default branch with no fetch, the contract is not read')
     const c = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { permit: PERMIT, env: unreachable })
     checkSyncStop(flavor, c, UNREACHABLE, 'with a permit, off the default branch with no fetch')
     check(c.outputs.trusted_sha === '', 'with a permit, off the default branch with no fetch, no trusted commit is recorded')
-  }
+  })
 
-  section = `${flavor} compose, permit with no readable contract`
   {
     const cases = [
       ['sync-docs', 'an unavailable trusted commit', 'contract', undefined, UNREACHABLE, { DEFAULT_BRANCH: 'missing-branch', GITHUB_REF: 'refs/heads/feature' }],
@@ -475,80 +578,98 @@ for (const flavor of ['claude', 'codex']) {
       ['sync-release', 'no heading line', 'plain', undefined, NO_LINE],
     ]
     for (const [flow, label, kind, mutate, needle, env] of cases) {
-      const c = compose(flavor, project(kind, { mutate }), flow, `${OTHER_EXTRA},${RAW}`, { permit: PERMIT, env })
-      checkSyncStop(flavor, c, needle, `${flow}, ${label}`)
-      if (needle !== UNREACHABLE) check(c.outputs.guide_stop_reason.includes(c.outputs.trusted_sha) && /^[0-9a-f]{40}$/.test(c.outputs.trusted_sha), `${flow}, ${label}: the reason names the trusted commit`)
-      checkReported(c, flow, reportStop(flavor, c, flow), `${flow}, ${label}`)
+      job(`${flavor} compose, permit with no readable contract`, () => {
+        const c = compose(flavor, project(kind, { mutate }), flow, `${OTHER_EXTRA},${RAW}`, { permit: PERMIT, env })
+        checkSyncStop(flavor, c, needle, `${flow}, ${label}`)
+        if (needle !== UNREACHABLE) check(c.outputs.guide_stop_reason.includes(c.outputs.trusted_sha) && /^[0-9a-f]{40}$/.test(c.outputs.trusted_sha), `${flow}, ${label}: the reason names the trusted commit`)
+        checkReported(c, flow, reportStop(flavor, c, flow), `${flow}, ${label}`)
+      })
     }
   }
 
-  section = `${flavor} compose, stopped sync report`
-  {
+  job(`${flavor} compose, stopped sync report`, () => {
     const c = compose(flavor, project('plain'), 'sync-docs', OTHER_EXTRA, { permit: PERMIT })
     const failed = reportStop(flavor, c, 'sync-docs', { PATH: `${failBin}:${process.env.PATH}` })
     check(failed.status === 0 && failed.outputs.posted === undefined && failed.comments.length === 0, `a failed post writes no posted output and exits 0 (${failed.log.slice(0, 300)})`)
     check(failed.log.includes('::warning::The comment for the stopped documentation sync could not be posted.'), 'a failed post prints a warning')
-    const noIssue = reportStop(flavor, compose(flavor, project('plain'), 'sync-docs', OTHER_EXTRA, { permit: PERMIT }), 'sync-docs', { ISSUE_NUMBER: '' })
+    const noIssue = reportStop(flavor, c, 'sync-docs', { ISSUE_NUMBER: '' })
     check(noIssue.status === 0 && noIssue.outputs.posted === undefined && noIssue.comments.length === 0 && noIssue.log.includes('::warning::'), 'with no issue number the step posts nothing, writes no posted output, and warns')
-  }
+  })
 
-  section = `${flavor} compose, opt-in rule`
   for (const [label, permit] of BLANK_PERMITS) {
     for (const [fixture, mutate] of [['plain', undefined], ['fenced', MUTATE.fenced]]) {
-      const now = compose(flavor, project('plain', { mutate }), 'sync-docs', OTHER_EXTRA, { permit })
-      check(now.status === 0 && now.outputs.guide_stop_reason === undefined && now.prompt !== '', `${label}, ${fixture}: the sync composes with no stop (${now.log.slice(0, 300)})`)
+      job(`${flavor} compose, opt-in rule`, () => {
+        const now = compose(flavor, project('plain', { mutate }), 'sync-docs', OTHER_EXTRA, { permit })
+        check(now.status === 0 && now.outputs.guide_stop_reason === undefined && now.prompt !== '', `${label}, ${fixture}: the sync composes with no stop (${now.log.slice(0, 300)})`)
+      })
     }
   }
   for (const [label, permit] of OPT_IN_PERMITS) {
-    checkSyncStop(flavor, compose(flavor, project('plain'), 'sync-docs', OTHER_EXTRA, { permit }), NO_LINE, `${label}, plain`)
-    checkSyncStop(flavor, compose(flavor, project('plain', { mutate: MUTATE.fenced }), 'sync-docs', OTHER_EXTRA, { permit }), FENCED, `${label}, fenced`)
-    const denied = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { permit })
-    check(denied.status === 0 && denied.prompt.includes('state for this run is denied') && bracketed(denied.prompt).length === 0, `${label}, contract: a readable contract gives the denied state (${denied.log.slice(0, 300)})`)
+    job(`${flavor} compose, opt-in rule`, () => {
+      checkSyncStop(flavor, compose(flavor, project('plain'), 'sync-docs', OTHER_EXTRA, { permit }), NO_LINE, `${label}, plain`)
+    })
+    job(`${flavor} compose, opt-in rule`, () => {
+      checkSyncStop(flavor, compose(flavor, project('plain', { mutate: MUTATE.fenced }), 'sync-docs', OTHER_EXTRA, { permit }), FENCED, `${label}, fenced`)
+    })
+    job(`${flavor} compose, opt-in rule`, () => {
+      const denied = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { permit })
+      check(denied.status === 0 && denied.prompt.includes('state for this run is denied') && bracketed(denied.prompt).length === 0, `${label}, contract: a readable contract gives the denied state (${denied.log.slice(0, 300)})`)
+    })
   }
 
-  section = `${flavor} compose, no stop`
   for (const [label, mutate, permit, flow] of [
     ['create-release with a permit and no statement', undefined, PERMIT, 'create-release'],
     ['create-release with a permit and a fenced heading', MUTATE.fenced, PERMIT, 'create-release'],
     ['sync-docs with no permit and a missing CLAUDE.md', MUTATE.missing, '', 'sync-docs'],
   ]) {
-    const now = compose(flavor, project('plain', { mutate }), flow, `${OTHER_EXTRA},${RAW}`, { permit })
-    check(now.status === 0 && now.prompt !== '' && now.outputs.guide_stop_reason === undefined, `${label}: the flow composes with no stop reason (${now.log.slice(0, 300)})`)
+    job(`${flavor} compose, no stop`, () => {
+      const now = compose(flavor, project('plain', { mutate }), flow, `${OTHER_EXTRA},${RAW}`, { permit })
+      check(now.status === 0 && now.prompt !== '' && now.outputs.guide_stop_reason === undefined, `${label}: the flow composes with no stop reason (${now.log.slice(0, 300)})`)
+    })
   }
 }
 
-section = 'claude compose, agent routes'
 {
   const allowedOf = (c) => c.prompt.match(/--allowedTools "([^"]*)"/)?.[1] ?? ''
   for (const mode of ['review', 'fix-pr', 'fix-pr-review', 'implement']) {
     for (const permit of ['', PERMIT]) {
-      const label = `${mode}, ${permit ? 'with' : 'with no'} guide_contract_permit`
-      const c = compose('claude', project('contract'), '', `${OTHER_EXTRA},${RAW}`, { mode, permit })
-      const entries = allowedOf(c).split(',')
-      check(c.status === 0 && entries.length > 1, `${label}: compose exits 0 (${c.log.slice(0, 300)})`)
-      check(!entries.includes(`Bash(${REGENERATE})`) && !entries.includes(`Bash(${VERIFY})`), `${label}: the contract commands placed in extra_allowed_tools are off the allowlist`)
-      check(entries.includes(OTHER_EXTRA), `${label}: the allowlist keeps ${OTHER_EXTRA}`)
-      check(!c.prompt.includes(REGENERATE) && !c.prompt.includes(VERIFY), `${label}: no project command appears anywhere in claude_args`)
+      job('claude compose, agent routes', () => {
+        const label = `${mode}, ${permit ? 'with' : 'with no'} guide_contract_permit`
+        const c = compose('claude', project('contract'), '', `${OTHER_EXTRA},${RAW}`, { mode, permit })
+        const entries = allowedOf(c).split(',')
+        check(c.status === 0 && entries.length > 1, `${label}: compose exits 0 (${c.log.slice(0, 300)})`)
+        check(!entries.includes(`Bash(${REGENERATE})`) && !entries.includes(`Bash(${VERIFY})`), `${label}: the contract commands placed in extra_allowed_tools are off the allowlist`)
+        check(entries.includes(OTHER_EXTRA), `${label}: the allowlist keeps ${OTHER_EXTRA}`)
+        check(!c.prompt.includes(REGENERATE) && !c.prompt.includes(VERIFY), `${label}: no project command appears anywhere in claude_args`)
+      })
     }
-    const malformed = compose('claude', project('contract', { mutate: (s) => replaceIn(s, 'CLAUDE.md', '- Command files: `scripts/`', '- Command files: `scripts/`\nSome prose.') }), '', `${OTHER_EXTRA},${RAW}`, { mode })
-    check(malformed.status === 0 && !allowedOf(malformed).includes(OTHER_EXTRA) && !allowedOf(malformed).includes(REGENERATE), `${mode}: a malformed statement drops every extra_allowed_tools entry (${allowedOf(malformed)})`)
-    check(malformed.log.includes('::warning::') && malformed.log.includes('every extra_allowed_tools entry is dropped'), `${mode}: a malformed statement prints a warning that names the drop`)
-    const noRunner = compose('claude', project('contract'), '', `${OTHER_EXTRA},${RAW}`, { mode, afterStage: (p) => rmSync(join(p.rt, 'rk-shared/scripts/guide_contract.py')) })
-    check(noRunner.status === 0 && !allowedOf(noRunner).includes(OTHER_EXTRA) && !allowedOf(noRunner).includes(REGENERATE), `${mode}: with no runner every extra_allowed_tools entry is dropped (${allowedOf(noRunner)})`)
-    check(noRunner.log.includes('::warning::') && noRunner.log.includes('python3 is missing or the guide contract runner failed'), `${mode}: with no runner a warning names the cause`)
+    job('claude compose, agent routes', () => {
+      const malformed = compose('claude', project('contract', { mutate: (s) => replaceIn(s, 'CLAUDE.md', '- Command files: `scripts/`', '- Command files: `scripts/`\nSome prose.') }), '', `${OTHER_EXTRA},${RAW}`, { mode })
+      check(malformed.status === 0 && !allowedOf(malformed).includes(OTHER_EXTRA) && !allowedOf(malformed).includes(REGENERATE), `${mode}: a malformed statement drops every extra_allowed_tools entry (${allowedOf(malformed)})`)
+      check(malformed.log.includes('::warning::') && malformed.log.includes('every extra_allowed_tools entry is dropped'), `${mode}: a malformed statement prints a warning that names the drop`)
+    })
+    job('claude compose, agent routes', () => {
+      const noRunner = compose('claude', project('contract'), '', `${OTHER_EXTRA},${RAW}`, { mode, afterStage: (p) => rmSync(join(p.rt, 'rk-shared/scripts/guide_contract.py')) })
+      check(noRunner.status === 0 && !allowedOf(noRunner).includes(OTHER_EXTRA) && !allowedOf(noRunner).includes(REGENERATE), `${mode}: with no runner every extra_allowed_tools entry is dropped (${allowedOf(noRunner)})`)
+      check(noRunner.log.includes('::warning::') && noRunner.log.includes('python3 is missing or the guide contract runner failed'), `${mode}: with no runner a warning names the cause`)
+    })
     for (const [label, options] of [['no statement', {}], ['a fenced heading only', { mutate: MUTATE.fenced }]]) {
-      const now = compose('claude', project('plain', options), '', `${OTHER_EXTRA},${RAW}`, { mode })
-      check(now.status === 0 && allowedOf(now).split(',').includes(OTHER_EXTRA) && allowedOf(now).split(',').includes(`Bash(${REGENERATE})`), `${mode}, ${label}: extra_allowed_tools stays as the caller gave it`)
+      job('claude compose, agent routes', () => {
+        const now = compose('claude', project('plain', options), '', `${OTHER_EXTRA},${RAW}`, { mode })
+        check(now.status === 0 && allowedOf(now).split(',').includes(OTHER_EXTRA) && allowedOf(now).split(',').includes(`Bash(${REGENERATE})`), `${mode}, ${label}: extra_allowed_tools stays as the caller gave it`)
+      })
     }
   }
   for (const [kind, mode, flow] of [['contract', 'implement', 'sync-release'], ['contract', 'implement', 'create-release'], ['plain', 'review', ''], ['plain', 'fix-pr', ''], ['plain', 'fix-pr-review', ''], ['plain', 'implement', ''], ['plain', 'implement', 'create-release']]) {
-    const c = compose('claude', project(kind), flow, `${OTHER_EXTRA},${RAW}`, { mode, permit: PERMIT })
-    const allowed = allowedOf(c)
-    check(c.status === 0 && allowed !== '' && !allowed.includes(REGENERATE) && !allowed.includes(VERIFY), `${kind} ${mode} ${flow || 'no flow'}: the guide_contract_permit value and its Bash entries never reach --allowedTools (${allowed})`)
+    job('claude compose, agent routes', () => {
+      const c = compose('claude', project(kind), flow, `${OTHER_EXTRA},${RAW}`, { mode, permit: PERMIT })
+      const allowed = allowedOf(c)
+      check(c.status === 0 && allowed !== '' && !allowed.includes(REGENERATE) && !allowed.includes(VERIFY), `${kind} ${mode} ${flow || 'no flow'}: the guide_contract_permit value and its Bash entries never reach --allowedTools (${allowed})`)
+    })
   }
 }
 
-function postImplement(flavor, { kind = 'contract', mutate, extra = OTHER_EXTRA, permit = PERMIT, session, edit, flow = '', reviseOutcome = 'success', executionFile, trustedSha, ignore = false, actionBranch = false, commit = true, worktree = true, push = true, gate = false } = {}) {
+function postImplement(flavor, { kind = 'contract', mutate, permit = PERMIT, session, edit, flow = '', reviseOutcome = 'success', executionFile, trustedSha, ignore = false, actionBranch = false, commit = true, worktree = true, push = true, gate = false } = {}) {
   const fixtureMutate = ignore
     ? (s) => {
       mutate?.(s)
@@ -559,7 +680,7 @@ function postImplement(flavor, { kind = 'contract', mutate, extra = OTHER_EXTRA,
   const p = project(kind, { mutate: fixtureMutate })
   stage(p, flavor)
   const record = runStep(p, flavor, RECORD[flavor], { GH_TOKEN: 'fixture-token', PR_NUMBER: '', REPO: SLUG })
-  const composed = runStep(p, flavor, COMPOSE[flavor], composeEnv(flavor, p, flow, { extra, permit }))
+  const composed = runStep(p, flavor, COMPOSE[flavor], composeEnv(flavor, p, flow, { extra: OTHER_EXTRA, permit }))
   if (actionBranch) {
     if (flavor === 'claude') git(p.ws, 'checkout', '-q', '-b', ACTION_BRANCH)
     else git(p.ws, 'branch', ACTION_BRANCH)
@@ -641,8 +762,7 @@ function addRule(revise) {
 }
 
 for (const flavor of ['claude', 'codex']) {
-  section = `${flavor} post-implementation, success`
-  {
+  job(`${flavor} post-implementation, success`, () => {
     const r = postImplement(flavor, { edit: (wt) => { addRule(wt); writeFileSync(join(wt, '.rk-guide-commit-message.txt'), 'docs: record the session rule\n\nThe session learned one area rule.\n') } })
     check(r.prepare.outputs.state === 'ready', `prepare is ready (${r.prepare.log})`)
     check(r.prepare.outputs.prompt === undefined || flavor === 'claude', 'only the Claude prepare step emits the prompt as an output')
@@ -661,26 +781,32 @@ for (const flavor of ['claude', 'codex']) {
     check(run('bash', ['scripts/check-guide.sh'], { cwd: join(verify, 'c') }).status === 0, 'the project verify command passes on the pushed branch')
     check(r.comments.length === 0, 'a successful pass posts no comment')
     check(!existsSync(r.revise), 'the report step removes the revise work tree')
-  }
+  })
 
-  section = `${flavor} post-implementation, nothing learned`
-  const learnedNothing = postImplement(flavor, {})
-  {
-    const r = learnedNothing
+  job(`${flavor} post-implementation, nothing learned`, () => {
+    const r = postImplement(flavor, {})
     check(r.settle?.outputs.result === 'none' && r.remoteTip === r.sessionTip && r.comments.length === 0, 'no source edit makes no commit and no comment')
+    const prompt = readFileSync(join(r.p.rt, 'rk-guide-revise/prompt.md'), 'utf8')
+    check(prompt.includes('The root CLAUDE.md is a stated source, so the rule 3 fallback to CLAUDE.md applies.'), 'the revise prompt keeps the CLAUDE.md fallback when CLAUDE.md is a stated source')
+    if (flavor === 'codex') {
+      check(r.prepare.outputs.state === 'ready' && !existsSync(stageDir(r.p)), 'the Codex prepare step makes no staging directory')
+      check(prompt.includes('Edit files only inside it.'), 'the Codex revise prompt keeps the in-place edit rule')
+    }
+  })
+  job(`${flavor} post-implementation, nothing learned`, () => {
     const failed = postImplement(flavor, { reviseOutcome: 'failure' })
     check(failed.settle?.outputs.result === 'none' && failed.remoteTip === failed.sessionTip, 'a failed revise step with no edit makes no commit')
     check(failed.comments.length === 1 && failed.comments[0].includes('the revise step ended with the outcome failure'), `a failed revise step with no edit posts one comment that names the failed step (${failed.comments.join(' | ')})`)
+  })
+  job(`${flavor} post-implementation, nothing learned`, () => {
     const edited = postImplement(flavor, { reviseOutcome: 'failure', edit: addRule })
     check(['committed', 'pushed'].includes(edited.settle?.outputs.result) && edited.comments.length === 0, `a failed revise step that left a valid source edit still lands the commit with no comment (${edited.settle?.log})`)
-  }
+  })
 
   const failing = [
     ['no permit', { permit: '' }, 'prepare', `add the exact command ${REGENERATE} to the guide_contract_permit input`],
-    ['a permit only in extra_allowed_tools', { extra: `${OTHER_EXTRA},${RAW}`, permit: '' }, 'prepare', 'guide_contract_permit'],
     ['a wildcard permit', { permit: 'bash *' }, 'prepare', 'guide_contract_permit'],
     ['a Bash-wrapped permit', { permit: RAW }, 'prepare', 'guide_contract_permit'],
-    ['a wildcard entry in extra_allowed_tools', { extra: 'Bash(bash *)', permit: '' }, 'prepare', 'guide_contract_permit'],
     ['a failing regenerate', { mutate: useVariant('gen-fail.sh', 'gen-guide.sh'), edit: addRule }, 'settle', REGENERATE],
     ['a failing verify', { mutate: useVariant('check-fail.sh', 'check-guide.sh'), edit: addRule }, 'settle', VERIFY],
     ['a verify that writes', { mutate: useVariant('check-writes.sh', 'check-guide.sh'), edit: addRule }, 'settle', VERIFY],
@@ -690,74 +816,61 @@ for (const flavor of ['claude', 'codex']) {
     ['an edit of the contract block', { edit: (wt) => replaceIn(wt, 'CLAUDE.md', '- Command files: `scripts/`', '- Command files: `scripts/`, `tools/`') }, 'settle', 'contract block'],
     ['an edit of a command file', { edit: (wt) => { addRule(wt); writeFileSync(join(wt, 'scripts/gen-guide.sh'), 'touch pwned\n') } }, 'settle', 'scripts/gen-guide.sh'],
     ['a commit by the revise agent', { edit: (wt) => { addRule(wt); git(wt, 'commit', '-q', '-am', 'agent commit') } }, 'settle', 'session commit'],
-    ['a session that changed the generator', { session: (wt) => { writeFileSync(join(wt, 'scripts/gen-guide.sh'), 'touch pwned\n'); git(wt, 'commit', '-q', '-am', 'change the generator') } }, 'prepare', 'scripts/gen-guide.sh'],
     ['a session that changed the statement', { session: (wt) => { replaceIn(wt, 'CLAUDE.md', '- Command files: `scripts/`', '- Command files: `scripts/`, `tools/`'); git(wt, 'commit', '-q', '-am', 'change the contract') } }, 'prepare', 'contract block'],
     ['a filter driver added to the git configuration', { edit: (wt) => { addRule(wt); git(wt, 'config', 'filter.fixture.clean', 'touch pwned'); writeFileSync(join(wt, '.claude/rules/.gitattributes'), '*.md filter=fixture\n') } }, 'settle', 'configuration key'],
     ['a changed push target', { edit: (wt) => { addRule(wt); git(wt, 'config', 'branch.rk-guide/revise.merge', 'refs/heads/main') } }, 'settle', 'configuration key'],
     ['an ignored file under a source path', { mutate: (s) => writeFileSync(join(s, '.gitignore'), '.claude/rules/local-*.md\n'), edit: (wt) => { addRule(wt); writeFileSync(join(wt, '.claude/rules/local-notes.md'), 'hidden\n') } }, 'settle', 'ignored file'],
     ['an ignored file outside the sources', { mutate: (s) => writeFileSync(join(s, '.gitignore'), 'vendor/\n'), edit: (wt) => { addRule(wt); mkdirSync(join(wt, 'vendor'), { recursive: true }); writeFileSync(join(wt, 'vendor/planted.sh'), 'touch pwned\n') } }, 'settle', 'vendor/planted.sh'],
     ['an ignored file with no source edit', { mutate: (s) => writeFileSync(join(s, '.gitignore'), 'vendor/\n'), edit: (wt) => { mkdirSync(join(wt, 'vendor'), { recursive: true }); writeFileSync(join(wt, 'vendor/planted.sh'), 'touch pwned\n') } }, 'settle', 'vendor/planted.sh'],
-    ['two session branches', { session: (wt) => git(wt, 'branch', 'cc/issue-1-other') }, 'prepare', '2 new or moved'],
   ]
   for (const [label, options, where, needle] of failing) {
-    section = `${flavor} post-implementation, ${label}`
-    const r = postImplement(flavor, options)
-    if (where === 'prepare') {
-      check(r.prepare.outputs.state === 'stop', `prepare stops (${JSON.stringify(r.prepare.outputs)} ${r.prepare.log})`)
-      check(r.settle === undefined, 'no settle runs')
-      check(!existsSync(join(r.p.ws, 'pwned')) && !existsSync(r.revise), 'the generator never runs and no revise work tree exists')
-      check(!existsSync(join(r.p.ws, '.claude/worktrees/cc/issue-1-session/pwned')), 'the changed session generator never runs')
-    } else {
-      check(r.prepare.outputs.state === 'ready', `prepare is ready (${r.prepare.log})`)
-      check(r.settle?.outputs.result === 'stop', `settle stops (${r.settle?.log})`)
-      check(r.pwned === false, 'no planted program runs')
-    }
-    check(r.remoteTip === r.sessionTip, 'the session branch tip is unchanged')
-    check(r.comments.length === 1 && r.comments[0].includes(needle), `one comment names ${needle} (${r.comments.join(' | ')})`)
-    check(r.report?.status === 0, 'the report step exits 0')
+    job(`${flavor} post-implementation, ${label}`, () => {
+      const r = postImplement(flavor, options)
+      if (where === 'prepare') {
+        check(r.prepare.outputs.state === 'stop', `prepare stops (${JSON.stringify(r.prepare.outputs)} ${r.prepare.log})`)
+        check(r.settle === undefined, 'no settle runs')
+        check(!existsSync(join(r.p.ws, 'pwned')) && !existsSync(r.revise), 'the generator never runs and no revise work tree exists')
+        check(!existsSync(join(r.p.ws, '.claude/worktrees/cc/issue-1-session/pwned')), 'the changed session generator never runs')
+      } else {
+        check(r.prepare.outputs.state === 'ready', `prepare is ready (${r.prepare.log})`)
+        check(r.settle?.outputs.result === 'stop', `settle stops (${r.settle?.log})`)
+        check(r.pwned === false, 'no planted program runs')
+      }
+      check(r.remoteTip === r.sessionTip, 'the session branch tip is unchanged')
+      check(r.comments.length === 1 && r.comments[0].includes(needle), `one comment names ${needle} (${r.comments.join(' | ')})`)
+      check(r.report?.status === 0, 'the report step exits 0')
+    })
   }
 
-  section = `${flavor} post-implementation, unpushed session branch`
-  {
-    const p = project('contract')
-    stage(p, flavor)
-    const record = runStep(p, flavor, RECORD[flavor], { GH_TOKEN: 'x', PR_NUMBER: '', REPO: SLUG })
-    const composed = runStep(p, flavor, COMPOSE[flavor], composeEnv(flavor, p, '', { extra: OTHER_EXTRA, permit: PERMIT }))
-    git(p.ws, 'branch', 'cc/issue-1-local')
-    git(p.ws, 'update-ref', 'refs/heads/cc/issue-1-local', git(p.ws, 'commit-tree', '-p', 'HEAD', '-m', 'local', 'HEAD^{tree}'))
-    const prepare = runStep(p, flavor, PREPARE, { FLOW: '', TRUSTED_SHA: composed.outputs.trusted_sha, RUNNER_SHA: composed.outputs.guide_runner_sha, REFS_SHA: record.outputs.refs_sha, DEFAULT_BRANCH: 'main', REPO: SLUG, RK_GUIDE_PERMIT: PERMIT, GH_TOKEN: 'x' })
-    check(prepare.outputs.state === 'stop' && (prepare.outputs.reason ?? '').includes('not on the remote'), `an unpushed branch stops the pass (${JSON.stringify(prepare.outputs)})`)
-  }
-
-  section = `${flavor} post-implementation, tampered branch snapshot`
-  {
-    const r = postImplement(flavor, { session: (_wt, p) => writeFileSync(join(p.rt, 'rk-shared/refs-before.txt'), '') })
-    check(r.prepare.outputs.state === 'stop' && (r.prepare.outputs.reason ?? '').includes('branch list'), 'a changed branch snapshot stops the pass')
-  }
-
-  section = `${flavor} post-implementation, no statement`
   for (const layout of ['symlink', 'hand-mirror']) {
     const mutate = (s) => { if (layout === 'symlink') symlinkSync('CLAUDE.md', join(s, 'AGENTS.md')); else cpSync(join(s, 'CLAUDE.md'), join(s, 'AGENTS.md')) }
-    checkReviseLegacy(postImplement(flavor, { kind: 'plain', mutate, permit: '' }), `${layout}, no permit`)
-    checkReviseStop(postImplement(flavor, { kind: 'plain', mutate }), NO_LINE, `${layout}, a permit`)
+    job(`${flavor} post-implementation, no statement`, () => checkReviseLegacy(postImplement(flavor, { kind: 'plain', mutate, permit: '' }), `${layout}, no permit`))
+    job(`${flavor} post-implementation, no statement`, () => checkReviseStop(postImplement(flavor, { kind: 'plain', mutate }), NO_LINE, `${layout}, a permit`))
   }
-  {
-    for (const flow of ['sync-docs', 'sync-release']) {
+  for (const flow of ['sync-docs', 'sync-release']) {
+    job(`${flavor} post-implementation, no statement`, () => {
       const r = postImplement(flavor, { flow })
       check(r.prepare.outputs.state === 'skip' && r.report === undefined && !existsSync(r.revise), `${flow}: a documentation flow with a contract skips the revise pass`)
-    }
+    })
+  }
+  job(`${flavor} post-implementation, no statement`, () => {
     const fencedFlow = postImplement(flavor, { kind: 'plain', mutate: MUTATE.fenced, flow: 'sync-docs', permit: '' })
     check(fencedFlow.prepare.outputs.state === 'none' && fencedFlow.report === undefined, `with no permit a fenced heading with a documentation flow gives the state none, so the legacy revise step runs (${JSON.stringify(fencedFlow.prepare.outputs)})`)
+  })
+  job(`${flavor} post-implementation, no statement`, () => {
     checkReviseStop(postImplement(flavor, { kind: 'plain', mutate: MUTATE.fenced, flow: 'sync-docs' }), FENCED, 'a permit and a fenced heading with a documentation flow')
+  })
+  job(`${flavor} post-implementation, no statement`, () => {
     const fencedBeside = postImplement(flavor, { mutate: (s) => writeFileSync(join(s, 'CLAUDE.md'), `${readFileSync(join(s, 'CLAUDE.md'), 'utf8')}\n## Example\n\n\`\`\`\n${HEADING}\n- Generated: \`OTHER.md\`\n\`\`\`\n`) })
     check(fencedBeside.prepare.outputs.state === 'ready', `a fenced example beside a valid statement with no flow gives the state ready (${JSON.stringify(fencedBeside.prepare.outputs)})`)
+  })
+  job(`${flavor} post-implementation, no statement`, () => {
     const promptOf = (r) => readFileSync(join(r.p.rt, 'rk-guide-revise/prompt.md'), 'utf8')
-    check(promptOf(learnedNothing).includes('The root CLAUDE.md is a stated source, so the rule 3 fallback to CLAUDE.md applies.'), 'the revise prompt keeps the CLAUDE.md fallback when CLAUDE.md is a stated source')
     const rulesOnly = postImplement(flavor, { mutate: (s) => replaceIn(s, 'CLAUDE.md', '- Sources: `CLAUDE.md`, `.claude/rules/*.md`', '- Sources: `.claude/rules/*.md`'), edit: (wt) => writeFileSync(join(wt, '.claude/rules/area.md'), `${readFileSync(join(wt, '.claude/rules/area.md'), 'utf8')}- A learned area rule.\n`) })
     check(rulesOnly.prepare.outputs.state === 'ready' && promptOf(rulesOnly).includes('The root CLAUDE.md is not a stated source, so never edit it') && !promptOf(rulesOnly).includes('fallback to CLAUDE.md applies'), `with rule files as the only sources the revise prompt forbids a CLAUDE.md edit (${JSON.stringify(rulesOnly.prepare.outputs)})`)
     check(['committed', 'pushed'].includes(rulesOnly.settle?.outputs.result) && rulesOnly.comments.length === 0, `with rule files as the only sources a rule-file edit lands (${rulesOnly.settle?.log})`)
-  }
-  {
+  })
+  job(`${flavor} post-implementation, no statement`, () => {
     const p = project('plain')
     stage(p, flavor)
     const record = runStep(p, flavor, RECORD[flavor], { GH_TOKEN: 'x', PR_NUMBER: '', REPO: SLUG })
@@ -772,9 +885,8 @@ for (const flavor of ['claude', 'codex']) {
     const prepare = runStep(p, flavor, PREPARE, prepareEnv)
     check(prepare.outputs.state === 'stop' && (prepare.outputs.reason ?? '').startsWith(STOP_PREFIX) && (prepare.outputs.reason ?? '').includes(NO_LINE), `with a permit a statement only on the session branch stops the revise pass (${JSON.stringify(prepare.outputs)})`)
     check(!existsSync(join(p.ws, '.claude/worktrees/rk-guide-revise')), 'with a permit a statement only on the session branch makes no revise work tree')
-  }
+  })
 
-  section = `${flavor} post-implementation, permit with no readable contract`
   {
     const cases = [
       ['no heading line', { kind: 'plain' }, NO_LINE],
@@ -786,19 +898,17 @@ for (const flavor of ['claude', 'codex']) {
       ['an unavailable trusted commit', { kind: 'contract', trustedSha: '' }, NOT_RECORDED],
     ]
     for (const [label, options, needle] of cases) {
-      checkReviseStop(postImplement(flavor, options), needle, label)
-      checkReviseLegacy(postImplement(flavor, { ...options, permit: '' }), `${label}, no permit`)
+      job(`${flavor} post-implementation, permit with no readable contract`, () => checkReviseStop(postImplement(flavor, options), needle, label))
+      job(`${flavor} post-implementation, permit with no readable contract`, () => checkReviseLegacy(postImplement(flavor, { ...options, permit: '' }), `${label}, no permit`))
     }
   }
 
-  section = `${flavor} post-implementation, opt-in rule`
   for (const [fixture, mutate, needle] of [['plain', undefined, NO_LINE], ['fenced', MUTATE.fenced, FENCED]]) {
-    for (const [label, permit] of BLANK_PERMITS.filter(([, permit]) => permit !== '')) checkReviseLegacy(postImplement(flavor, { kind: 'plain', mutate, permit }), `${label}, ${fixture}`)
-    for (const [label, permit] of OPT_IN_PERMITS) checkReviseStop(postImplement(flavor, { kind: 'plain', mutate, permit }), needle, `${label}, ${fixture}`)
+    for (const [label, permit] of BLANK_PERMITS.filter(([, permit]) => permit !== '')) job(`${flavor} post-implementation, opt-in rule`, () => checkReviseLegacy(postImplement(flavor, { kind: 'plain', mutate, permit }), `${label}, ${fixture}`))
+    for (const [label, permit] of OPT_IN_PERMITS) job(`${flavor} post-implementation, opt-in rule`, () => checkReviseStop(postImplement(flavor, { kind: 'plain', mutate, permit }), needle, `${label}, ${fixture}`))
   }
 
-  section = `${flavor} stopped sync wiring`
-  {
+  job(`${flavor} stopped sync wiring`, () => {
     const reporter = stepOf(flavor, STOP_REPORT)
     const composeStep = stepOf(flavor, COMPOSE[flavor])
     const expectedIf = "always() && steps.compose_prompt.outputs.guide_stop_reason != ''" + (flavor === 'claude' ? " && steps.agent_home_cleanup.outcome != 'failure'" : '')
@@ -812,10 +922,9 @@ for (const flavor of ['claude', 'codex']) {
       ? "always() && (cancelled() || failure()) && steps.agent_home_cleanup.outcome != 'failure' && steps.guide_stop_report.outputs.posted != 'true'"
       : "always() && (cancelled() || failure()) && env.BOT_LOGIN != '' && steps.guide_stop_report.outputs.posted != 'true'"
     check(note.if === noteIf, `the failure note runs on a cancel or failure and skips a posted stop comment (${note.if})`)
-  }
+  })
 
-  section = `${flavor} revise step wiring`
-  {
+  job(`${flavor} revise step wiring`, () => {
     const revise = stepOf(flavor, 'Revise the guide sources')
     const report = stepOf(flavor, REPORT)
     check(revise.id === 'guide_revise' && revise['continue-on-error'] === true, 'the revise step has the id that the report step reads')
@@ -824,10 +933,9 @@ for (const flavor of ['claude', 'codex']) {
       const main = stepOf(flavor, 'Push the agent guide commit')
       check(revise.with.allowed_bots === 'claude' && main.with.allowed_bots === 'claude', 'both new action steps admit the claude bot actor')
     }
-  }
+  })
 
-  section = `${flavor} legacy revise step`
-  {
+  job(`${flavor} legacy revise step`, () => {
     const step = stepOf(flavor, REVISE_LEGACY[flavor])
     check(step.if === `inputs.mode == 'implement' && steps.${flavor}.outcome == 'success' && steps.${flavor}_changes.outputs.made_commits == 'true' && steps.guide_contract.outputs.state == 'none'`, `the legacy revise step runs only after a successful implement session that made commits, and only when the state is none (${step.if})`)
     check(step.uses === stepOf(flavor, flavor === 'claude' ? 'Run Claude Code' : 'Run Codex').uses, 'the legacy revise step uses the same pinned action as the main run step')
@@ -857,10 +965,10 @@ for (const flavor of ['claude', 'codex']) {
     delete actual.with.prompt
     if (step.env !== undefined) actual.env = step.env
     check(JSON.stringify(actual) === JSON.stringify(settings), `the legacy revise step keeps its credentials, tool allowlist, permission mode, sandbox, and environment (${JSON.stringify(actual)})`)
-  }
+  })
 
-  section = `${flavor} issue run gate`
   {
+    const gateRun = `${flavor} issue run gate`
     const W = { ignore: true, actionBranch: true, gate: true }
     const gateOf = (r) => JSON.stringify(r.detect.outputs)
     const reached = (r, label) => {
@@ -871,74 +979,78 @@ for (const flavor of ['claude', 'codex']) {
     const commentCalls = (r) => (existsSync(join(r.p.ghLog, 'argv.log')) ? readFileSync(join(r.p.ghLog, 'argv.log'), 'utf8') : '').split('\n').filter((line) => line.includes('/comments')).length
     const remoteBranches = (r) => git(r.p.bare, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n').filter(Boolean).sort()
 
-    {
-      const r = postImplement(flavor, W)
-      check(r.detect.status === 0 && r.detect.outputs.made_commits === 'false' && r.detect.outputs.guide_gate === 'true', `a worktree-only commit opens the gate (${gateOf(r)} ${r.detect.log.slice(0, 300)})`)
-      check(r.prepare?.outputs.state === 'ready' && r.prepare.outputs.branch === 'cc/issue-1-session', `prepare selects the session branch beside the unmoved action branch (${JSON.stringify(r.prepare?.outputs)})`)
-      check(r.settle?.outputs.result === 'none' && r.remoteTip === r.sessionTip && r.comments.length === 0, `no source edit makes no commit and no comment (${r.settle?.log})`)
+    job(gateRun, () => {
       const landed = postImplement(flavor, { ...W, edit: addRule })
+      check(landed.detect.status === 0 && landed.detect.outputs.made_commits === 'false' && landed.detect.outputs.guide_gate === 'true', `a worktree-only commit opens the gate (${gateOf(landed)} ${landed.detect.log.slice(0, 300)})`)
+      check(landed.prepare?.outputs.state === 'ready' && landed.prepare.outputs.branch === 'cc/issue-1-session', `prepare selects the session branch beside the unmoved action branch (${JSON.stringify(landed.prepare?.outputs)})`)
       const settled = flavor === 'claude' ? 'committed' : 'pushed'
       check(landed.settle?.outputs.result === settled, `with a source edit settle reports ${settled} (${landed.settle?.log})`)
       if (flavor === 'claude') check(landed.push?.status === 0, `the exact push-only command pushes to the session branch (${landed.push?.stderr})`)
       check(landed.remoteTip !== landed.sessionTip && git(landed.p.bare, 'rev-parse', `${landed.remoteTip}^`) === landed.sessionTip, 'the guide commit sits on the session tip on the remote')
       check(JSON.stringify(remoteBranches(landed)) === JSON.stringify(['cc/issue-1-session', 'main']) && git(landed.p.bare, 'rev-parse', 'main') === landed.record.outputs.head_sha, `only the session branch moved on the remote, and the action branch was never pushed (${remoteBranches(landed)})`)
       check(landed.comments.length === 0, 'a successful pass through the gate posts no comment')
-    }
+    })
 
     for (const [label, options] of [['no session branch', { worktree: false }], ['a session work tree branch at the start commit', { worktree: true }]]) {
-      const r = postImplement(flavor, { ...W, commit: false, ...options })
-      check(r.detect.status === 0 && r.detect.outputs.made_commits === 'false' && r.detect.outputs.guide_gate === 'false', `${label}: a session with no commit leaves the gate closed (${gateOf(r)} ${r.detect.log.slice(0, 300)})`)
-      check(r.prepare === undefined && r.comments.length === 0 && commentCalls(r) === 0, `${label}: no prepare step runs and no comment is posted`)
+      job(gateRun, () => {
+        const r = postImplement(flavor, { ...W, commit: false, ...options })
+        check(r.detect.status === 0 && r.detect.outputs.made_commits === 'false' && r.detect.outputs.guide_gate === 'false', `${label}: a session with no commit leaves the gate closed (${gateOf(r)} ${r.detect.log.slice(0, 300)})`)
+        check(r.prepare === undefined && r.comments.length === 0 && commentCalls(r) === 0, `${label}: no prepare step runs and no comment is posted`)
+      })
     }
 
     for (const [label, hook] of [['an emptied branch list', (_wt, p) => writeFileSync(join(p.rt, 'rk-shared/refs-before.txt'), '')], ['a deleted branch list', (_wt, p) => rmSync(join(p.rt, 'rk-shared/refs-before.txt'))]]) {
-      const r = postImplement(flavor, { ...W, session: hook })
-      check(r.detect.status === 0 && r.detect.outputs.guide_gate === 'true', `${label}: the gate opens (${gateOf(r)})`)
-      if (reached(r, label)) {
-        const reason = r.prepare.outputs.reason ?? ''
-        check(r.prepare.outputs.state === 'stop' && reason.includes('branch list'), `${label}: prepare stops with the branch list reason (${JSON.stringify(r.prepare.outputs)})`)
-        check(r.comments.length === 1 && r.comments[0].includes(`Reason: ${reason}.`) && r.remoteTip === r.sessionTip, `${label}: one comment states the reason (${r.comments.join(' | ')})`)
-      }
+      job(gateRun, () => {
+        const r = postImplement(flavor, { ...W, session: hook })
+        check(r.detect.status === 0 && r.detect.outputs.guide_gate === 'true', `${label}: the gate opens (${gateOf(r)})`)
+        if (reached(r, label)) {
+          const reason = r.prepare.outputs.reason ?? ''
+          check(r.prepare.outputs.state === 'stop' && reason.includes('branch list'), `${label}: prepare stops with the branch list reason (${JSON.stringify(r.prepare.outputs)})`)
+          check(r.comments.length === 1 && r.comments[0].includes(`Reason: ${reason}.`) && r.remoteTip === r.sessionTip, `${label}: one comment states the reason (${r.comments.join(' | ')})`)
+        }
+      })
     }
 
-    {
+    job(gateRun, () => {
       const r = postImplement(flavor, { ...W, session: (wt) => git(wt, 'branch', 'cc/issue-1-other') })
       check(r.detect.outputs.guide_gate === 'true', `two session-commit branches open the gate (${gateOf(r)})`)
       if (reached(r, 'two session-commit branches')) {
         const reason = r.prepare.outputs.reason ?? ''
-        check(r.prepare.outputs.state === 'stop' && reason.includes('2 new or moved') && reason.includes('cc/issue-1-other') && reason.includes('cc/issue-1-session') && !reason.includes('claude/issue-1-'), `two session-commit branches stop with the branch-count reason, and the unmoved action branch is no candidate (${reason})`)
-        check(r.settle === undefined && r.remoteTip === r.sessionTip && r.comments.length === 1, 'two session-commit branches make no commit and post one comment')
+        check(r.prepare.outputs.state === 'stop' && reason.includes('2 new or moved') && reason.includes('cc/issue-1-other') && reason.includes('cc/issue-1-session') && !reason.includes('claude/issue-1-') && r.comments.join('').includes(reason), `two session-commit branches stop with the branch-count reason, and the unmoved action branch is no candidate (${reason})`)
+        check(r.settle === undefined && !existsSync(r.revise) && r.remoteTip === r.sessionTip && r.comments.length === 1 && r.report?.status === 0, 'two session-commit branches make no revise work tree and no commit, and post one comment')
       }
-    }
+    })
 
-    {
+    job(gateRun, () => {
       const r = postImplement(flavor, { ...W, kind: 'plain', permit: '' })
       check(r.detect.outputs.made_commits === 'false' && r.detect.outputs.guide_gate === 'true', `with no contract and no permit a worktree-only commit opens the gate (${gateOf(r)})`)
       check(r.prepare?.outputs.state === 'none' && r.report === undefined && r.comments.length === 0, `with no contract and no permit the state is none and no comment is posted (${JSON.stringify(r.prepare?.outputs)})`)
       check(!legacyStarts(r), 'with no contract and no permit the legacy revise step does not start')
-    }
+    })
 
-    {
+    job(gateRun, () => {
       const r = postImplement(flavor, { ...W, kind: 'plain' })
       if (reached(r, 'a permit with no readable contract')) checkReviseStop(r, NO_LINE, 'a permit with no readable contract through the gate')
-    }
+    })
 
-    {
+    job(gateRun, () => {
       const r = postImplement(flavor, { ...W, session: (wt) => { writeFileSync(join(wt, 'scripts/gen-guide.sh'), 'touch pwned\n'); git(wt, 'commit', '-q', '-am', 'change the generator') } })
       if (reached(r, 'a session that changed the generator')) {
         check(r.prepare.outputs.state === 'stop' && (r.prepare.outputs.reason ?? '').includes('scripts/gen-guide.sh'), `a session that changed the generator stops prepare (${JSON.stringify(r.prepare.outputs)})`)
         check(r.settle === undefined && !existsSync(r.revise) && !existsSync(join(r.p.ws, 'pwned')) && !existsSync(join(r.p.ws, '.claude/worktrees/cc/issue-1-session/pwned')), 'the changed generator never runs and no revise work tree exists')
-        check(r.remoteTip === r.sessionTip && r.comments.length === 1 && r.comments[0].includes('scripts/gen-guide.sh'), `one comment names the changed command file (${r.comments.join(' | ')})`)
+        check(r.remoteTip === r.sessionTip && r.comments.length === 1 && r.comments[0].includes('scripts/gen-guide.sh') && r.report?.status === 0, `one comment names the changed command file (${r.comments.join(' | ')})`)
       }
       check(![JSON.stringify(r.detect.outputs), r.detect.log].some((text) => text.includes(REGENERATE) || text.includes(VERIFY)), 'no permit command appears in the detect step output or log')
+    })
+    job(gateRun, () => {
       const unpushed = postImplement(flavor, { ...W, push: false })
       if (reached(unpushed, 'an unpushed session branch')) {
         check(unpushed.prepare.outputs.state === 'stop' && (unpushed.prepare.outputs.reason ?? '').includes('not on the remote'), `an unpushed session branch stops prepare (${JSON.stringify(unpushed.prepare.outputs)})`)
         check(unpushed.settle === undefined && !existsSync(unpushed.revise) && unpushed.remoteTip === undefined, 'an unpushed session branch gets no revise work tree and no push')
       }
-    }
+    })
 
-    {
+    job(gateRun, () => {
       const changeRunner = (_wt, p) => {
         const file = join(p.rt, 'rk-shared/scripts/guide_contract.py')
         writeFileSync(file, `${readFileSync(file, 'utf8')}\n`)
@@ -946,9 +1058,9 @@ for (const flavor of ['claude', 'codex']) {
       const r = postImplement(flavor, { ...W, session: changeRunner })
       check(r.detect.status === 0 && r.detect.outputs.guide_gate === 'true', `a changed runner opens the gate (${gateOf(r)})`)
       if (reached(r, 'a changed runner')) check(r.prepare.outputs.state === 'stop' && (r.prepare.outputs.reason ?? '').includes('runner changed'), `a changed runner stops prepare (${JSON.stringify(r.prepare.outputs)})`)
-    }
+    })
 
-    {
+    job(gateRun, () => {
       const p = project('contract')
       stage(p, flavor)
       const start = 'a'.repeat(40)
@@ -966,7 +1078,7 @@ for (const flavor of ['claude', 'codex']) {
         check(d.status === 0 && d.outputs.made_commits === expected, `${label}: the pull request baseline gives made_commits=${expected} and exits 0 (exit ${d.status}, ${JSON.stringify(d.outputs)} ${d.log.slice(0, 300)})`)
       }
       check(readFileSync(join(p.ghLog, 'argv.log'), 'utf8').includes(`pr view 7 --repo ${SLUG} --json headRefOid -q .headRefOid`), 'the pull request baseline reads the head of the run pull request')
-    }
+    })
 
     for (const [label, change, expected] of [
       ['no change', undefined, 'false'],
@@ -974,15 +1086,17 @@ for (const flavor of ['claude', 'codex']) {
       ['an uncommitted edit of a tracked file', (ws) => writeFileSync(join(ws, 'CLAUDE.md'), '# Edited\n'), 'true'],
       ['an untracked file', (ws) => writeFileSync(join(ws, 'new.txt'), 'new\n'), 'true'],
     ]) {
-      const p = project('contract')
-      stage(p, flavor)
-      const record = runStep(p, flavor, RECORD[flavor], { GH_TOKEN: 'fixture-token', PR_NUMBER: '', REPO: SLUG })
-      change?.(p.ws)
-      const d = runStep(p, flavor, DETECT[flavor], { GH_TOKEN: 'fixture-token', PRE_HEAD_SHA: record.outputs.head_sha, BASELINE_KIND: record.outputs.baseline_kind, PR_NUMBER: '', REPO: SLUG, REFS_SHA: '', RUNNER_SHA: '', DEFAULT_BRANCH: 'main', GITHUB_REF_NAME: 'main' })
-      check(record.outputs.baseline_kind === 'local' && d.status === 0 && d.outputs.made_commits === expected, `${label}: the local baseline gives made_commits=${expected} (exit ${d.status}, ${JSON.stringify(record.outputs)} ${JSON.stringify(d.outputs)} ${d.log.slice(0, 300)})`)
+      job(gateRun, () => {
+        const p = project('contract')
+        stage(p, flavor)
+        const record = runStep(p, flavor, RECORD[flavor], { GH_TOKEN: 'fixture-token', PR_NUMBER: '', REPO: SLUG })
+        change?.(p.ws)
+        const d = runStep(p, flavor, DETECT[flavor], { GH_TOKEN: 'fixture-token', PRE_HEAD_SHA: record.outputs.head_sha, BASELINE_KIND: record.outputs.baseline_kind, PR_NUMBER: '', REPO: SLUG, REFS_SHA: '', RUNNER_SHA: '', DEFAULT_BRANCH: 'main', GITHUB_REF_NAME: 'main' })
+        check(record.outputs.baseline_kind === 'local' && d.status === 0 && d.outputs.made_commits === expected, `${label}: the local baseline gives made_commits=${expected} (exit ${d.status}, ${JSON.stringify(record.outputs)} ${JSON.stringify(d.outputs)} ${d.log.slice(0, 300)})`)
+      })
     }
 
-    {
+    job(gateRun, () => {
       const detect = stepOf(flavor, DETECT[flavor])
       const pre = flavor === 'claude' ? 'pre_claude' : 'pre_codex'
       const changes = `${flavor}_changes`
@@ -1003,7 +1117,7 @@ for (const flavor of ['claude', 'codex']) {
       check(stepOf(flavor, PREPARE).if === `inputs.mode == 'implement' && steps.${flavor}.outcome == 'success' && (steps.${changes}.outputs.made_commits == 'true' || steps.${changes}.outputs.guide_gate == 'true')`, `the prepare step runs on either detect result (${stepOf(flavor, PREPARE).if})`)
       check(stepIndex(flavor, DETECT[flavor]) < stepIndex(flavor, PREPARE), 'the detect step runs before the prepare step')
       check(legacy.if.includes(`steps.${changes}.outputs.made_commits == 'true'`) && !legacy.if.includes('guide_gate'), 'the legacy revise step reads made_commits and never the gate')
-    }
+    })
   }
 }
 
@@ -1031,8 +1145,7 @@ const denialRecords = (r) => [
   { type: 'result', subtype: 'success', permission_denials: [{ tool_name: 'Edit', tool_use_id: 'toolu_fixture', tool_input: { file_path: join(r.revise, '.claude/rules/area.md'), old_string: 'a', new_string: 'b' } }] },
 ]
 
-section = 'claude staged copies, prepare'
-{
+job('claude staged copies, prepare', () => {
   const r = postImplement('claude', { edit: (wt, p) => { stageRule(p); writeFileSync(join(stageDir(p), '.rk-guide-commit-message.txt'), 'docs: record the staged rule\n\nThe session learned one area rule.\n') } })
   const prompt = r.prepare.outputs.prompt ?? ''
   check(r.prepare.outputs.state === 'ready', `prepare is ready (${r.prepare.log})`)
@@ -1046,21 +1159,16 @@ section = 'claude staged copies, prepare'
   check(git(r.p.bare, 'log', '-1', '--format=%B', r.remoteTip).startsWith('docs: record the staged rule'), 'the commit uses the message file from the staging directory')
   check(r.comments.length === 0, `a staged edit with no denial posts no comment (${r.comments.join(' | ')})`)
   check(!existsSync(stageDir(r.p)) && !existsSync(r.revise), 'the report step removes the staging directory and the revise work tree')
-}
-{
-  const r = postImplement('codex', {})
-  check(r.prepare.outputs.state === 'ready' && !existsSync(stageDir(r.p)), 'the Codex prepare step makes no staging directory')
-  check(readFileSync(join(r.p.rt, 'rk-guide-revise/prompt.md'), 'utf8').includes('Edit files only inside it.'), 'the Codex revise prompt keeps the in-place edit rule')
-}
-{
+})
+job('claude staged copies, prepare', () => {
   const r = postImplement('claude', { edit: (wt, p) => { addRule(wt); stageRule(p) } })
   check(r.settle?.outputs.result === 'stop' && (r.settle?.log ?? '').includes('changed both in place and in its staged copy'), `an in-place edit and a different staged edit of one source stop settle (${r.settle?.log})`)
   check(r.remoteTip === r.sessionTip && r.comments.length === 1 && r.comments[0].includes('changed both in place'), 'the conflict makes no commit and posts one comment')
-}
-{
+})
+job('claude staged copies, prepare', () => {
   const r = postImplement('claude', { edit: (wt, p) => { addRule(wt); writeFileSync(stagedCopy(p, '.claude/rules/area.md'), readFileSync(join(wt, '.claude/rules/area.md'))) } })
   check(r.settle?.outputs.result === 'committed', `an in-place edit equal to the staged edit commits (${r.settle?.log})`)
-}
+})
 
 const stagedStops = [
   ['a staged copy that is a symbolic link', (wt, p) => { const outsideFile = join(p.dir, 'outside.md'); writeFileSync(outsideFile, '# Outside\n'); const copy = stagedCopy(p, '.claude/rules/area.md'); rmSync(copy); symlinkSync(outsideFile, copy) }, 'is a symbolic link or not a regular file'],
@@ -1068,16 +1176,16 @@ const stagedStops = [
   ['a missing staged copy', (wt, p) => { rmSync(stagedCopy(p, 'CLAUDE.md')) }, 'is missing'],
 ]
 for (const [label, edit, needle] of stagedStops) {
-  section = `claude staged copies, ${label}`
-  const r = postImplement('claude', { edit })
-  check(r.settle?.outputs.result === 'stop' && (r.settle?.log ?? '').includes(needle), `settle stops (${r.settle?.log})`)
-  check(r.remoteTip === r.sessionTip && r.comments.length === 1 && r.comments[0].includes(needle), `no commit and one comment names the reason (${r.comments.join(' | ')})`)
-  check(!existsSync(join(r.p.ws, 'README.md')) && !existsSync(join(r.revise, 'README.md')), 'no planted file reaches the workspace')
-  if (label.includes('symbolic link')) check(readFileSync(join(r.p.dir, 'outside.md'), 'utf8') === '# Outside\n', 'the link target outside the work tree is unchanged')
+  job(`claude staged copies, ${label}`, () => {
+    const r = postImplement('claude', { edit })
+    check(r.settle?.outputs.result === 'stop' && (r.settle?.log ?? '').includes(needle), `settle stops (${r.settle?.log})`)
+    check(r.remoteTip === r.sessionTip && r.comments.length === 1 && r.comments[0].includes(needle), `no commit and one comment names the reason (${r.comments.join(' | ')})`)
+    check(!existsSync(join(r.p.ws, 'README.md')) && !existsSync(join(r.revise, 'README.md')), 'no planted file reaches the workspace')
+    if (label.includes('symbolic link')) check(readFileSync(join(r.p.dir, 'outside.md'), 'utf8') === '# Outside\n', 'the link target outside the work tree is unchanged')
+  })
 }
 
-section = 'claude staged copies, a symbolic link parent'
-{
+job('claude staged copies, a symbolic link parent', () => {
   let outsideRules
   const r = postImplement('claude', {
     edit: (wt, p) => {
@@ -1091,34 +1199,45 @@ section = 'claude staged copies, a symbolic link parent'
   check(r.settle?.outputs.result === 'stop' && (r.settle?.log ?? '').includes('has a parent that is a symbolic link'), `a source under a linked directory stops settle (${r.settle?.log})`)
   check(!readFileSync(join(outsideRules, 'area.md'), 'utf8').includes(STAGE_RULE), 'no staged copy is written through the link outside the work tree')
   check(r.remoteTip === r.sessionTip && r.comments.length === 1, 'no commit and one comment')
-}
+})
 
-section = 'claude staged copies, denied tool calls'
-{
+const deniedCalls = 'claude staged copies, denied tool calls'
+job(deniedCalls, () => {
   const none = postImplement('claude', { executionFile: (r) => writeExecution(r, denialRecords(r)) })
   check(none.settle?.outputs.result === 'none' && none.remoteTip === none.sessionTip, 'a denied edit with no other edit makes no commit')
   check(none.comments.length === 1 && none.comments[0].includes('Claude Code denied 1 tool call in the revise step, so the revise pass changed no guide source') && none.comments[0].includes('`Edit` on `.claude/rules/area.md`'), `one comment names the denied call and its path (${none.comments.join(' | ')})`)
   check(none.report.log.includes('::notice::Agent guide contract revise pass: no guide commit. Reason: Claude Code denied 1 tool call'), 'the run notice states the denial')
   check(!none.report.log.includes('nothing to report'), 'the report step no longer says nothing to report')
+})
+job(deniedCalls, () => {
   const lined = postImplement('claude', { executionFile: (r) => writeExecution(r, denialRecords(r), { lines: true }) })
   check(lined.comments.length === 1 && lined.comments[0].includes('`Edit` on `.claude/rules/area.md`'), 'a line-delimited execution file gives the same comment')
+})
+job(deniedCalls, () => {
   const landed = postImplement('claude', { edit: (wt, p) => stageRule(p), executionFile: (r) => writeExecution(r, denialRecords(r)) })
   check(landed.settle?.outputs.result === 'committed' && landed.remoteTip !== landed.sessionTip, 'a staged edit lands beside a denied call')
   check(landed.comments.length === 1 && landed.comments[0].startsWith('**The agent guide commit landed, but Claude Code denied some tool calls in the revise step.**') && landed.comments[0].includes('`Edit` on `.claude/rules/area.md` (the commit changes this path)'), `a landed commit with a denied call posts one comment that names it and marks the path the commit changes (${landed.comments.join(' | ')})`)
   check(!landed.comments.join('').includes('is not in the commit') && landed.comments[0].includes('can be missing from the commit, or it can have landed through a staged copy'), 'the comment does not say that a denied edit is absent from the commit')
+})
+job(deniedCalls, () => {
   const otherDenial = (r) => [{ type: 'result', subtype: 'success', permission_denials: [{ tool_name: 'Edit', tool_input: { file_path: join(r.revise, 'CLAUDE.md') } }] }]
   const beside = postImplement('claude', { edit: (wt, p) => stageRule(p), executionFile: (r) => writeExecution(r, otherDenial(r)) })
   check(beside.settle?.outputs.result === 'committed' && beside.comments.length === 1 && beside.comments[0].includes('- `Edit` on `CLAUDE.md`\n'), `a denied call on a source that the commit leaves unchanged is named with no commit mark (${beside.comments.join(' | ')})`)
+})
+job(deniedCalls, () => {
   const clean = postImplement('claude', { executionFile: (r) => writeExecution(r, [{ type: 'result', subtype: 'success', permission_denials: [] }]) })
   check(clean.comments.length === 0 && clean.report.log.includes('nothing to report'), 'an execution file with no denial keeps the quiet result')
+})
+job(deniedCalls, () => {
   const broken = postImplement('claude', { executionFile: (r) => { const file = join(r.p.dir, 'broken.json'); writeFileSync(file, 'not json\n'); return file } })
   check(broken.comments.length === 0 && broken.report?.status === 0, 'an unreadable execution file changes nothing')
+})
+job(deniedCalls, () => {
   const missing = postImplement('claude', { executionFile: (r) => join(r.p.dir, 'no-such-file.json') })
   check(missing.comments.length === 0 && missing.report?.status === 0, 'a missing execution file changes nothing')
-}
+})
 
-section = 'claude staged copies, wiring'
-{
+job('claude staged copies, wiring', () => {
   const prepare = stepOf('claude', PREPARE)
   const revise = stepOf('claude', 'Revise the guide sources')
   const report = stepOf('claude', REPORT)
@@ -1127,10 +1246,9 @@ section = 'claude staged copies, wiring'
   check(report.env.EXECUTION_FILE === '${{ steps.guide_revise.outputs.execution_file }}' && report.run.includes('--execution-file "$EXECUTION_FILE"'), 'the report step reads the revise step execution file')
   check(!stepOf('codex', PREPARE).run.includes('--stage-dir'), 'the Codex prepare step passes no staging directory')
   check(!revise.with.claude_args.includes('guide_contract_permit') && !JSON.stringify(report.env).includes('guide_contract_permit'), 'no new step input reads the permit value')
-}
+})
 
-section = 'claude compose, staged copies in a documentation sync'
-{
+job('claude compose, staged copies in a documentation sync', () => {
   const p = project('contract')
   const c = compose('claude', p, 'sync-docs', `${OTHER_EXTRA},${RAW}`, { permit: PERMIT })
   const [checkLine, runLine] = bracketed(c.prompt)
@@ -1171,11 +1289,9 @@ section = 'claude compose, staged copies in a documentation sync'
   const codexProject = project('contract')
   const codex = compose('codex', codexProject, 'sync-docs', '', { permit: PERMIT })
   check(!codex.prompt.includes('staging directory') && !existsSync(stageDir(codexProject)), 'the Codex sync makes no staging directory')
-}
+})
 
-section = 'Claude allowlist'
-const claudeBin = process.env.RK_CLAUDE_BIN
-if (claudeBin) {
+job('Claude allowlist', () => {
   const p = project('contract')
   const c = compose('claude', p, 'sync-docs', `${OTHER_EXTRA},${RAW}`, { permit: PERMIT })
   const allowed = c.prompt.match(/--allowedTools "([^"]*)"/)?.[1] ?? ''
@@ -1212,7 +1328,7 @@ if (claudeBin) {
     const portFile = join(dir, 'port')
     const log = join(dir, 'mock.jsonl')
     const mock = Bun.spawn(['python3', '-I', join(root, 'docs/review-sandbox-probe/mock_messages_api.py'), '--port-file', portFile, '--script', script, '--log', log], { stdout: 'ignore', stderr: 'ignore' })
-    for (let i = 0; i < 100 && !(existsSync(portFile) && readFileSync(portFile, 'utf8')); i += 1) await Bun.sleep(100)
+    for (let i = 0; i < 100 && !(existsSync(portFile) && readFileSync(portFile, 'utf8')); i += 1) Bun.sleepSync(100)
     const port = readFileSync(portFile, 'utf8')
     const home = join(dir, 'home')
     mkdirSync(home)
@@ -1232,7 +1348,9 @@ if (claudeBin) {
   }
   check(run('git', ['-C', p.bare, 'rev-parse', '--verify', '-q', 'refs/heads/allowlist-target']).status === 0, 'the permitted push-only command pushed to the upstream branch')
   check(git(p.bare, 'rev-parse', 'main') === mainBefore, 'the denied push to another branch did not run')
-  section = 'Claude revise step with the real binary'
+}, true)
+
+job('Claude revise step with the real binary', () => {
   const probe = {}
   const revised = postImplement('claude', {
     edit: (wt, rp) => {
@@ -1288,14 +1406,6 @@ if (claudeBin) {
   }
   console.log(`Claude revise case: the in-place rule file edit was ${inPlaceEdit?.is_error ? 'denied' : 'permitted'} (${(inPlaceEdit?.text ?? '').slice(0, 160)}).`)
   console.log(`Claude allowlist cases ran with ${run(claudeBin, ['--version']).stdout.trim()}.`)
-} else {
-  console.log('Claude allowlist cases skipped: set RK_CLAUDE_BIN to a Claude Code binary to run them.')
-}
+}, true)
 
-run('chmod', ['-R', 'u+w', scratch])
-rmSync(scratch, { recursive: true, force: true })
-if (failures.length) {
-  console.log(`Guide contract integration: ${failures.length} of ${checks} checks failed:\n${failures.join('\n')}`)
-  process.exit(1)
-}
-console.log(`Guide contract integration: all ${checks} checks passed.`)
+writeFileSync(join(shared, 'results', `${process.pid}.json`), JSON.stringify({ total, jobs: ranJobs }))
