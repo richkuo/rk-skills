@@ -17,12 +17,11 @@ Same as the base skill, with this stage table:
 | Stage | Default | Runs through |
 |---|---|---|
 | Validate | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high` | base skill steps 2 and 3 |
-| Plan | Opus 5.6 at `high`, a background Plan subagent; none below gate score 75 | `issueplan` steps 1 to 3 in subagent mode, with the step 4 changes below |
+| Plan | Opus 5.6, a background Plan subagent, at the base skill's plan tier, when its plan gate calls for one | `issueplan` steps 1 to 3 in subagent mode, with the step 4 changes below |
 | Build | Opus 5.6, a background subagent, at the base skill's build tier | base skill step 6, with the step 6 change below |
 
 - The validate stage is the only Codex stage, so the base skill's catalog check covers its id and tier alone.
-- **Plan gate and build tier.** The base Input rules for the score, the gate score, the plan gate with its safety carve-out, the build tier, and the ignored stamps apply unchanged.
-- **Plan tier.** An Opus plan runs at `high` at every score, the Opus plan default of `validate-issue` `routing.md`. The base Plan tier table does not apply. A tier the user asks for replaces it.
+- **Plan gate, plan tier, and build tier.** The base Input rules for the score, the gate score, the plan gate with its safety carve-out, both tiers, and the ignored stamps apply unchanged, with the Opus plan in place of the Codex plan.
 - The session must be Claude Code (`fable-dispatch` section 1 prints `claude-code`). On another harness, stop before step 1 and say so: the plan and build stages both need background Agent subagents.
 
 ## Steps
@@ -67,8 +66,4 @@ Base skill steps 8 and 9. The report also names the plan model when it is not Op
 
 ## Red Flags — STOP
 
-The base skill's table applies, with these changes:
-
-- Drop each row about a Codex plan run. The row against a pass on a Claude model after a Codex block covers the validate stage only.
-- The row on the gate, the plan tier, and the build tier keeps two stops: never plan below gate score 75 with no safety flag, and never build at `high` below 50, without a user request. Its stop on a plan at `high` below 90 does not apply, because an Opus plan runs at `high` at every score.
-- The row on reading the score early stays, but the post-edit title prefix sets only the build tier here.
+The base skill's table applies, with one change: drop each row about a Codex plan run. The row against a pass on a Claude model after a Codex block covers the validate stage only.
