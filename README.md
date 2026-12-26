@@ -67,7 +67,7 @@ Issues carry a **complexity score** (`C0` to `C100`) in the title and a `plan: y
 | `fableplan-loop` | Fable plans, then `work-on-issue-loop` builds and drives review to approval. No validation. |
 | `fable-advisor` | Your session builds; a persistent Fable 5.2 advisor writes the plan and answers mid-build consults, and a fresh Fable 5.2 reviewer issues a binding pre-commit verdict. |
 | `fable-orchestrate` | Runs on Fable 5.2: splits the task into worker specs, dispatches Sonnet 5.6 workers, reviews each result, integrates one branch, and gets a binding verdict from a fresh Fable 5.2 reviewer before opening the PR. |
-| `cli-dispatch` | Reference skill: how a build stamped on the Codex CLI or Cursor CLI reaches that CLI. Loaded by the Opus driver that `milestone-pipeline` dispatches for such an issue, and by the `astra-validate`, `sol-validate`, `codex-validate`, `codex-validate-plan-work-on-issue`, and `codex-validate-fableplan-work-on-issue` sessions for their Codex validate pass. |
+| `cli-dispatch` | Reference skill: how a build stamped on the Codex CLI or Cursor CLI reaches that CLI. Loaded by the Opus driver that `milestone-pipeline` dispatches for such an issue, and by the `astra-validate`, `sol-validate`, `codex-validate`, `codex-validate-plan-work-on-issue`, `codex-validate-fableplan-work-on-issue`, and `codex-validate-opusplan-work-on-issue` sessions for their Codex validate pass. |
 | `fable-dispatch` | Reference skill: how every Fable skill reaches Fable 5.2 on the current harness, with the fallback ladder and its reporting. Loaded before any Fable subagent is dispatched. |
 
 ### Codex-driven skills
@@ -79,6 +79,7 @@ Issues carry a **complexity score** (`C0` to `C100`) in the title and a `plan: y
 | `codex-validate` | `astra-validate` under the generic Codex name; it uses the default Codex model, Astra 6.3. |
 | `codex-validate-plan-work-on-issue` | Runs one or more issues in parallel through three stages: `validate-issue` in update mode on the Codex CLI (default Astra 6.3 at `high`), a separate Codex CLI run of `issueplan` (`high` at score 90 or higher or with no score, `medium` below 90) that posts the plan (score 75 or higher, or a safety flag from the validation), then `work-on-issue` on a background Opus 5.6 subagent (`high` at score 50 or higher, `medium` below 50) that opens the PR. Each issue advances as soon as its own previous stage ends. It can pick the next N independent issues first. It posts one band-derived `@claude` review trigger on each open PR and runs no review loop. |
 | `codex-validate-fableplan-work-on-issue` | The same parallel run with a Fable 5.2 plan in place of the Codex plan: `validate-issue` in update mode on the Codex CLI, a background Fable 5.2 Plan subagent that the session checks and posts (`high` at score 90 or higher, `medium` at 75 to 89, no plan below 75 unless the validation flags a safety risk), then `work-on-issue` on a background Opus 5.6 subagent (`high` at score 50 or higher, `medium` below 50). It posts one band-derived `@claude` review trigger on each open PR and runs no review loop. |
+| `codex-validate-opusplan-work-on-issue` | The same parallel run with an Opus 5.6 plan in place of the Codex plan: `validate-issue` in update mode on the Codex CLI, a background Opus 5.6 Plan subagent at `high` that the session checks and posts (no plan below score 75 unless the validation flags a safety risk), then `work-on-issue` on a background Opus 5.6 subagent (`high` at score 50 or higher, `medium` below 50). It posts one band-derived `@claude` review trigger on each open PR and runs no review loop. |
 
 ### App pipeline skills
 
@@ -107,7 +108,6 @@ The `workflows/milestone-pipeline.js` dynamic workflow validates the dependency 
 |-------|--------------|
 | `tldr` | Recaps the previous answer in ASD-STE100 (Simplified Technical English), aiming for under 25 words and never over 50. |
 | `wans` | Answers "what are next steps?" in ASD-STE100 as a numbered list, each step marked `You:` or `Me:`. |
-| `expo-app-initialize` | Manual only (`/expo-app-initialize <project-name>` in Claude Code, `$expo-app-initialize <project-name>` in Codex): scaffolds an Expo tabs app with expo-router, MMKV, dev-client, and expo-iap at their latest compatible versions using Bun, runs prebuild, and writes the project commands to `CLAUDE.md`. Claude Code (`disable-model-invocation`) and Codex (`agents/openai.yaml` implicit invocation off) keep it out of the model context until you invoke it. |
 
 ### Review bot prerequisite
 
