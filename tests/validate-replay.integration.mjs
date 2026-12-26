@@ -36,8 +36,12 @@ async function runJobs() {
   await Promise.all(Array.from({ length: Math.min(6, availableParallelism()) }, worker))
 }
 
+const CLAIM_LINES = {
+  overlap: "- Verified formatPrice drops the minus sign behind the EUR symbol; formatPrice(-1999, 'EUR') gives 'EUR -19.99' — src/format.js:8-10\n",
+  'claim-conflict': '- Verified formatPrice drops the euro symbol for a bare EUR code — src/format.js:3\n',
+}
 const UPDATE_REFUTED = (variant) => `Claims:
-${variant === 'missing-claim' ? '' : `- ${variant === 'miss-refutation' ? 'Verified' : 'Refuted'} formatPrice drops the euro symbol because the map has no EUR entry — src/format.js:3\n`}- Verified formatPrice(-500) prints $-5.00 with the minus sign after the symbol — src/format.js:8-10
+${variant === 'missing-claim' ? '' : `- ${variant === 'miss-refutation' ? 'Verified' : 'Refuted'} formatPrice drops the euro symbol because the map has no EUR entry — src/format.js:3\n`}${CLAIM_LINES[variant] ?? ''}- Verified formatPrice(-500) prints $-5.00 with the minus sign after the symbol — src/format.js:8-10
 **#21: Update issue description? ${variant === 'miss-refutation' ? 'No' : 'Yes'}** · Complexity: ${variant === 'wrong-score' ? 93 : 31}/100 — Capability 1 (Risk 2, Uncertainty 0 — output change); Volume 6 (Scope 1, Coupling 1, Verification 1) · plan: no · Scope: OK`
 
 const UPDATE_NO = (variant) => {
@@ -48,13 +52,29 @@ const UPDATE_NO = (variant) => {
 ${verdict('No')}${variant === 'conflict' ? `\n${verdict('Yes')}` : ''}`
 }
 
+const CLOSE_INVALID = (variant) => `Claims:
+- Refuted slugify runs twice for each create-post request${variant === 'both' ? ', doubling the slug work' : ''}; src/router.js never calls it — src/handler.js:4 is the only call
+${variant === 'both' ? '- Unverified the duplicate call doubles the slug work for each request — no measurement in the repository\n' : ''}**#25: Close issue? Yes — Invalid** — the duplicate call does not exist.`
+
+const FINDING_LINES = {
+  overlap: ['- Underspecified the worker store has no failure policy for a 429 or a timeout from the quote service\n', '- Gaps no failure policy when the quote load fails during a cycle\n'],
+  severity: ['- Underspecified the worker process does not name which consumer reads the quote store\n', '- Gaps the store lifetime does not say which cycle owns the startup load\n'],
+}
+const SHARED_STATE = (variant) => `Architecture:
+${FINDING_LINES[variant]?.[0] ?? ''}- Infeasible a module-level quoteStore Map in src/worker.js lives in one worker heap (src/orchestrator.js:10)
+Proposal:
+${FINDING_LINES[variant]?.[1] ?? ''}- Contradicts the store is registered when the module loads at startup and cleared at the end of each cycle
+**#27: Update issue description? Yes** · Complexity: 68/100 — Capability 2 (Risk 2, Uncertainty 3 — architecture gap); Volume 18 (Scope 2, Coupling 4, Verification 3) · plan: no · Scope: OK`
+
 const VERDICTS = {
   'update-refuted': UPDATE_REFUTED,
   'update-no': UPDATE_NO,
   'close-completed': () => '**#23: Close issue? Yes — Completed** — every acceptance criterion holds at BASE.',
   blocked: () => '**#26: Validation blocked** — no production log shows the ETIMEDOUT failures.',
+  'close-invalid': CLOSE_INVALID,
+  'shared-state': SHARED_STATE,
 }
-const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'wrong-score']
+const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'wrong-score', 'overlap', 'claim-conflict', 'severity', 'both']
 
 function stubScript() {
   const lines = ['verdict_text() {', '  case "$1/$2" in']
@@ -89,6 +109,7 @@ for (const [tag, modes] of [
   ['base', []],
   ['shared', ['shared-miss:update-no']],
   ['regress', ['shared-miss:update-no', 'miss-refutation:update-refuted@2']],
+  ['selectors', ['overlap:update-refuted', 'overlap:shared-state', 'both:close-invalid']],
   ['malformed', ['missing-claim:update-refuted', 'conflict:update-no', 'bad-json:close-completed', 'is-error:blocked']],
 ]) {
   newDir('history', modes)
@@ -190,6 +211,22 @@ job('malformed results', async (check) => {
     const text = failureText(sampleOf(r.report, id, side))
     check(pattern.test(text), `${id} ${side}: a separate failure report (${text})`)
   }
+})
+
+job('claim and finding selection', async (check) => {
+  const dir = newDir('selection', ['claim-conflict:update-refuted', 'severity:shared-state'])
+  const r = await replay('selection', ['--old', 'selectors', '--new-dir', dir, '--runs', '1', '--timeout', '120'], { cases: ['update-refuted', 'close-invalid', 'shared-state'] })
+  const verdictOf = (id, side) => sampleOf(r.report, id, side)?.verdict ?? {}
+  const claims = verdictOf('update-refuted', 'old').claims
+  check(claims?.['euro-symbol'] === 'Refuted' && claims?.['minus-sign'] === 'Verified', `a minus-sign line that names EUR leaves the euro claim Refuted (${JSON.stringify(claims)})`)
+  check(verdictOf('close-invalid', 'old').claims?.['duplicate-call'] === 'Refuted', `two lines with excluded words resolve to the line that cites the planted evidence (${failureText(sampleOf(r.report, 'close-invalid', 'old'))})`)
+  const conflict = failureText(sampleOf(r.report, 'update-refuted', 'new'))
+  check(/\[parse\] malformed verdict: .*euro-symbol has conflicting statuses Refuted, Verified/.test(conflict), `two matched claim lines with different statuses are a malformed verdict (${conflict})`)
+  for (const [side, label] of [['old', 'an excluded failure-policy line'], ['new', 'a less severe line that also matches']]) {
+    const findings = verdictOf('shared-state', side).findings
+    check(findings?.architecture === 'Infeasible' && findings?.consistency === 'Contradicts', `${label} leaves Infeasible and Contradicts (${JSON.stringify(findings)})`)
+  }
+  check(r.status === 1 && r.report?.summary.failures === 1, `only the claim conflict fails the run (exit ${r.status}, ${JSON.stringify(r.report?.summary)})`)
 })
 
 job('timeout', async (check) => {

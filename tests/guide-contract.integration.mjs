@@ -95,6 +95,7 @@ case "$1 $2" in
       *) exit 1 ;;
     esac
     ;;
+  "pr view") [ -n "\${RK_GH_PR_HEAD+set}" ] && printf '%s\\n' "$RK_GH_PR_HEAD" ;;
   "api repos/"*) git -C "$RK_GH_ORIGIN" rev-parse --verify -q "refs/heads/\${2#*/git/ref/heads/}^{commit}" ;;
   *) exit 1 ;;
 esac
@@ -194,6 +195,31 @@ const PREPARE = 'Prepare the guide contract revise pass'
 const SETTLE = { claude: 'Regenerate, verify, and commit the agent guides', codex: 'Regenerate, verify, commit, and push the agent guides' }
 const REPORT = 'Report the guide contract result'
 const STOP_REPORT = 'Report a stopped documentation sync'
+const LEGACY = {
+  claude: {
+    name: 'Revise CLAUDE.md with session learnings',
+    with: {
+      claude_code_oauth_token: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
+      plugin_marketplaces: '${{ runner.temp }}/rk-plugin-sources/rk-pinned-claude-plugins\n',
+      plugins: 'code-review@rk-pinned-claude-plugins\nclaude-md-management@rk-pinned-claude-plugins\n',
+      claude_args: '--model ${{ steps.resolve.outputs.model_id }} --effort ${{ steps.resolve.outputs.effort }} --permission-mode default --allowedTools "Bash(git status*),Bash(git log*),Bash(git diff*),Bash(git show*),Bash(git add*),Bash(git commit*),Bash(git push origin HEAD),Edit,Read,Grep,Glob,Write"',
+    },
+  },
+  codex: {
+    name: 'Revise AGENTS.md with session learnings',
+    with: {
+      'openai-api-key': '${{ secrets.OPENAI_API_KEY }}',
+      'codex-home': '${{ runner.temp }}/codex-home',
+      model: '${{ steps.resolve.outputs.model_id }}',
+      effort: '${{ steps.resolve.outputs.effort }}',
+      'safety-strategy': 'drop-sudo',
+      sandbox: 'workspace-write',
+      'allow-users': '*',
+      'allow-bot-users': '${{ inputs.bot_login }}',
+    },
+    env: { GH_TOKEN: '${{ steps.app_token.outputs.token }}' },
+  },
+}
 const NO_LINE = 'has no line that is exactly ## Agent guide contract'
 const NO_FILE = 'CLAUDE.md is missing at the default-branch commit'
 const NOT_REGULAR = 'is not a regular file'
@@ -284,22 +310,33 @@ for (const flavor of ['claude', 'codex']) {
 
   job(`${flavor} compose, statement on the default branch`, () => {
     const p = project('contract')
-    const c = compose(flavor, p, flavor === 'claude' ? 'sync-docs' : 'sync-release', `${OTHER_EXTRA},${RAW}`, { permit: PERMIT })
-    check(c.status === 0, `compose exits 0 (${c.log})`)
+    const c = compose(flavor, p, flavor === 'claude' ? 'sync-docs' : 'sync-release', `${OTHER_EXTRA},${RAW}`, { permit: ` ${REGENERATE} , ,${VERIFY} ` })
+    check(c.status === 0, `compose exits 0 with spaces and an empty entry in the permit (${c.log})`)
     check(c.prompt.includes(`state for this run is ready, read from the default-branch commit ${git(p.bare, 'rev-parse', 'main')}`), 'the prompt names the ready state and the 40-character trusted commit')
     check(!c.prompt.includes('Command files:') && !c.prompt.includes(REGENERATE), 'the prompt holds no statement text and no project command')
     const lines = bracketed(c.prompt)
     check(lines.length === 2 && lines[0].includes(' check --state-file ') && lines[1].includes(' run --state-file '), 'the prompt gives the two runner command lines')
+    if (flavor === 'codex') addRule(p.ws)
+    else stageRule(p)
+    const applied = runBracketed(p, lines[1])
+    check(applied.status === 0 && applied.stdout.includes('result=ok') && (flavor === 'codex' || applied.stdout.includes('applied=.claude/rules/area.md')), `the run command accepts the source edit (${applied.stdout}${applied.stderr})`)
+    check(!applied.stdout.includes('the secret reached'), 'the project command does not see a secret from the caller environment')
+    check(applied.stdout.includes('gen: home entries 0'), 'the project command runs with an empty HOME')
+    check(readFileSync(join(p.ws, 'AGENTS.md'), 'utf8').includes(STAGE_RULE), 'the regenerated guide holds the source edit')
     if (flavor === 'codex') return
     const entries = allowedOf(c).split(',')
     check(entries.includes(`Bash(${lines[0]})`) && entries.includes(`Bash(${lines[1]})`), 'the allowlist holds the two exact runner entries')
 
-    stageRule(p)
-    const applied = runBracketed(p, lines[1])
-    check(applied.status === 0 && applied.stdout.includes('result=ok') && applied.stdout.includes('applied=.claude/rules/area.md'), `the run command applies the staged copy (${applied.stdout}${applied.stderr})`)
-    check(!applied.stdout.includes('the secret reached'), 'the project command does not see a secret from the caller environment')
-    check(applied.stdout.includes('gen: home entries 0'), 'the project command runs with an empty HOME')
-    check(readFileSync(join(p.ws, 'AGENTS.md'), 'utf8').includes(STAGE_RULE), 'the regenerated guide holds the source edit')
+    const secondRule = '- Area rule from a second staged edit.'
+    replaceIn(stageDir(p), '01-area.md', STAGE_RULE, secondRule)
+    const second = runBracketed(p, lines[1])
+    check(second.status === 0 && second.stdout.includes('applied=.claude/rules/area.md'), `a second, different staged edit applies (${second.stdout}${second.stderr})`)
+    check(readFileSync(join(p.ws, 'AGENTS.md'), 'utf8').includes(secondRule), 'the regenerated guide holds the second staged edit')
+    replaceIn(p.ws, '.claude/rules/area.md', secondRule, '- A different rule in place.')
+    const conflict = runBracketed(p, lines[1])
+    check(conflict.status !== 0 && conflict.stdout.includes('changed both in place and in its staged copy'), `an in-place edit after a run is refused (${conflict.stdout})`)
+    check(readFileSync(join(p.ws, '.claude/rules/area.md'), 'utf8').includes('- A different rule in place.') && readFileSync(join(p.ws, 'AGENTS.md'), 'utf8').includes(secondRule), 'the refused run writes nothing')
+    replaceIn(p.ws, '.claude/rules/area.md', '- A different rule in place.', secondRule)
 
     const bad = runBracketed(p, lines[1].replace(/--state [0-9a-f]+/, `--state ${'0'.repeat(64)}`))
     check(bad.status !== 0 && bad.stdout.includes('does not match the digest'), 'a wrong state digest is refused')
@@ -317,11 +354,16 @@ for (const flavor of ['claude', 'codex']) {
     check(block.status !== 0 && block.stdout.includes('contract block in the work tree'), 'a staged contract block change is refused before any project command runs')
   })
 
-  job(`${flavor} compose, denied permit`, () => {
-    const c = compose(flavor, project('contract'), 'sync-docs', `${OTHER_EXTRA},${RAW}`)
-    check(c.status === 0 && c.prompt.includes('state for this run is denied'), `the contract commands in extra_allowed_tools alone give the denied state (${c.log.slice(0, 300)})`)
-    check(bracketed(c.prompt).length === 0 && !allowedOf(c).includes(REGENERATE), 'a denied state gives no runner command and no raw command')
-  })
+  for (const [label, extra, permit] of [
+    ['the contract commands in extra_allowed_tools alone', `${OTHER_EXTRA},${RAW}`, ''],
+    ['a double space inside a permit command', OTHER_EXTRA, `${REGENERATE.replace(' ', '  ')},${VERIFY}`],
+  ]) {
+    job(`${flavor} compose, denied permit`, () => {
+      const c = compose(flavor, project('contract'), 'sync-docs', extra, { permit })
+      check(c.status === 0 && c.prompt.includes('state for this run is denied'), `${label}: the state is denied (${c.log.slice(0, 300)})`)
+      check(bracketed(c.prompt).length === 0 && !allowedOf(c).includes(REGENERATE), `${label}: no runner command and no raw command is given`)
+    })
+  }
 
   job(`${flavor} compose, shell characters in the permit`, () => {
     const c = compose(flavor, project('contract'), 'sync-docs', OTHER_EXTRA, { permit: `${PERMIT},$HOME` })
@@ -351,8 +393,10 @@ for (const flavor of ['claude', 'codex']) {
 
   job(`${flavor} compose, stopped sync report`, () => {
     const c = compose(flavor, project('plain'), 'sync-release', OTHER_EXTRA, { permit: PERMIT })
-    const failed = reportStop(flavor, c, 'sync-release', { RK_GH_FAIL: '1' })
-    check(failed.status === 0 && failed.outputs.posted === undefined && failed.log.includes('::warning::'), `a failed post writes no posted output, warns, and exits 0 (${failed.log.slice(0, 300)})`)
+    for (const [label, env] of [['a failed post', { RK_GH_FAIL: '1' }], ['no issue number', { ISSUE_NUMBER: '' }]]) {
+      const failed = reportStop(flavor, c, 'sync-release', env)
+      check(failed.status === 0 && failed.outputs.posted === undefined && failed.comments.length === 0 && failed.log.includes('::warning::'), `${label}: the step posts nothing, warns, and exits 0 (${failed.log.slice(0, 300)})`)
+    }
     const report = reportStop(flavor, c, 'sync-release')
     check(report.status === 0 && report.outputs.posted === 'true', `the report step posts and exits 0 (${report.log.slice(0, 300)})`)
     check(report.comments.length === 1 && report.comments[0].includes(`Reason: ${c.outputs.guide_stop_reason}.`), `one comment states the reason (${report.comments.join(' | ')})`)
@@ -371,11 +415,17 @@ for (const [label, from, to] of [
   })
 }
 
-for (const mode of ['review', 'fix-pr', 'implement']) {
+for (const [label, mode, kind, mutate] of [
+  ['review with a contract', 'review', 'contract'],
+  ['fix-pr with a contract', 'fix-pr', 'contract'],
+  ['implement with a contract', 'implement', 'contract'],
+  ['implement with no contract', 'implement', 'plain'],
+  ['implement with a heading only inside a code fence', 'implement', 'plain', MUTATE.fenced],
+]) {
   job('claude compose, agent routes', () => {
-    const c = compose('claude', project('contract'), '', `${OTHER_EXTRA},${RAW}`, { mode, permit: PERMIT })
-    check(c.status === 0 && allowedOf(c).split(',').includes(OTHER_EXTRA), `${mode}: compose exits 0 and the allowlist keeps ${OTHER_EXTRA} (${c.log.slice(0, 300)})`)
-    check(!c.prompt.includes(REGENERATE) && !c.prompt.includes(VERIFY), `${mode}: no project command appears anywhere in claude_args`)
+    const c = compose('claude', project(kind, mutate), '', `${OTHER_EXTRA},${RAW}`, { mode, permit: PERMIT })
+    check(c.status === 0 && allowedOf(c).split(',').includes(OTHER_EXTRA), `${label}: compose exits 0 and the allowlist keeps ${OTHER_EXTRA} (${c.log.slice(0, 300)})`)
+    check(!c.prompt.includes(REGENERATE) && !c.prompt.includes(VERIFY), `${label}: no project command appears anywhere in claude_args`)
   })
 }
 
@@ -387,6 +437,19 @@ for (const [label, mutate, afterStage, warning] of [
     const c = compose('claude', project('contract', mutate), '', `${OTHER_EXTRA},${RAW}`, { mode: 'review', afterStage })
     check(c.status === 0 && !allowedOf(c).includes(OTHER_EXTRA) && !allowedOf(c).includes(REGENERATE), `${label}: every extra_allowed_tools entry is dropped (${allowedOf(c)})`)
     check(c.log.includes('::warning::') && c.log.includes(warning), `${label}: a warning names the cause`)
+  })
+}
+
+function detect(p, flavor, record, env = {}) {
+  return runStep(p, flavor, DETECT[flavor], {
+    GH_TOKEN: 'fixture-token',
+    PRE_HEAD_SHA: record.outputs.head_sha,
+    BASELINE_KIND: record.outputs.baseline_kind,
+    REFS_SHA: record.outputs.refs_sha,
+    DEFAULT_BRANCH: 'main',
+    GITHUB_REF_NAME: 'main',
+    REPO: SLUG,
+    ...env,
   })
 }
 
@@ -412,15 +475,7 @@ function postImplement(flavor, { kind = 'contract', mutate, permit = PERMIT, ses
     if (push) git(wt, 'push', '-q', 'origin', 'cc/issue-1-session')
     result.sessionTip = git(wt, 'rev-parse', 'HEAD')
   }
-  result.detect = runStep(p, flavor, DETECT[flavor], {
-    GH_TOKEN: 'fixture-token',
-    PRE_HEAD_SHA: record.outputs.head_sha,
-    BASELINE_KIND: record.outputs.baseline_kind,
-    REFS_SHA: record.outputs.refs_sha,
-    RUNNER_SHA: composed.outputs.guide_runner_sha,
-    DEFAULT_BRANCH: 'main',
-    GITHUB_REF_NAME: 'main',
-  })
+  result.detect = detect(p, flavor, record, { RUNNER_SHA: composed.outputs.guide_runner_sha })
   if (result.detect.outputs.guide_gate === 'true') {
     result.prepare = runStep(p, flavor, PREPARE, {
       FLOW: flow,
@@ -505,9 +560,52 @@ for (const flavor of ['claude', 'codex']) {
     job(`${flavor} post-implementation, prepare stop`, () => checkPrepareStop(postImplement(flavor, options), needle, label))
   }
 
-  job(`${flavor} post-implementation, no contract and no permit`, () => {
-    const r = postImplement(flavor, { kind: 'plain', mutate: MUTATE.fenced, permit: ' , ,' })
-    check(r.prepare?.outputs.state === 'none' && r.report === undefined && r.comments.length === 0, `the state is none and no comment is posted (${JSON.stringify(r.prepare?.outputs)})`)
+  for (const [label, permit, mutate] of [['no heading and no permit', ''], ['no heading and a blank permit', ' , ,'], ['a fenced heading and a blank permit', ' , ,', MUTATE.fenced]]) {
+    job(`${flavor} post-implementation, no contract and no permit`, () => {
+      const r = postImplement(flavor, { kind: 'plain', mutate, permit })
+      check(r.prepare?.outputs.state === 'none' && r.report === undefined && r.comments.length === 0, `${label}: the state is none and no comment is posted (${JSON.stringify(r.prepare?.outputs)})`)
+    })
+  }
+
+  job(`${flavor} post-implementation, nothing learned`, () => {
+    const r = postImplement(flavor)
+    check(r.settle?.outputs.result === 'none' && r.remoteTip === r.sessionTip && r.comments.length === 0, `no source edit makes no commit and no comment (${r.settle?.log})`)
+  })
+
+  job(`${flavor} detect, pull request baseline`, () => {
+    const p = project('contract')
+    stage(p, flavor)
+    const pr = { GH_TOKEN: 'fixture-token', PR_NUMBER: '7', REPO: SLUG }
+    const record = runStep(p, flavor, RECORD[flavor], { ...pr, RK_GH_PR_HEAD: 'a'.repeat(40) })
+    for (const [label, head, expected] of [['a head that moved', 'b'.repeat(40), 'true'], ['an empty head read', '', 'false']]) {
+      const d = detect(p, flavor, record, { ...pr, RK_GH_PR_HEAD: head })
+      check(record.outputs.baseline_kind === 'pr' && d.status === 0 && d.outputs.made_commits === expected, `${label}: made_commits is ${expected} (${JSON.stringify(d.outputs)} ${d.log.slice(0, 300)})`)
+    }
+  })
+
+  job(`${flavor} detect, local baseline`, () => {
+    const p = project('contract')
+    stage(p, flavor)
+    const record = runStep(p, flavor, RECORD[flavor], { GH_TOKEN: 'fixture-token', PR_NUMBER: '', REPO: SLUG })
+    git(p.ws, 'commit', '-q', '--allow-empty', '-m', 'feat: implement the fixture issue')
+    const d = detect(p, flavor, record)
+    check(record.outputs.baseline_kind === 'local' && d.status === 0 && d.outputs.made_commits === 'true', `a commit on the checked-out branch gives made_commits true (${JSON.stringify(d.outputs)} ${d.log.slice(0, 300)})`)
+  })
+
+  job(`${flavor} agent step settings`, () => {
+    const { name, ...settings } = LEGACY[flavor]
+    const legacy = stepOf(flavor, name)
+    const { prompt, ...inputs } = legacy.with
+    const session = `inputs.mode == 'implement' && steps.${flavor}.outcome == 'success'`
+    const changes = `steps.${flavor}_changes.outputs`
+    check(JSON.stringify({ with: inputs, env: legacy.env }) === JSON.stringify(settings), `the legacy revise step keeps its credentials, tool allowlist, permission mode, and sandbox (${JSON.stringify({ with: inputs, env: legacy.env })})`)
+    check(legacy.if === `${session} && ${changes}.made_commits == 'true' && steps.guide_contract.outputs.state == 'none'`, `the legacy revise step runs only on new commits and the state none (${legacy.if})`)
+    const step = stepOf(flavor, DETECT[flavor])
+    check(step.id === `${flavor}_changes` && step.if === session, `the detect step runs after a successful implement session (${step.id}, ${step.if})`)
+    const prepare = stepOf(flavor, PREPARE)
+    check(prepare.id === 'guide_contract' && prepare.if === `${session} && (${changes}.made_commits == 'true' || ${changes}.guide_gate == 'true')`, `the prepare step runs on either detect result (${prepare.id}, ${prepare.if})`)
+    const readers = STEPS[flavor].filter((entry) => JSON.stringify(entry).includes('inputs.guide_contract_permit')).map((entry) => entry.name)
+    check(JSON.stringify(readers) === JSON.stringify([COMPOSE[flavor], PREPARE]), `only the compose and prepare steps read the permit (${readers})`)
   })
 
   job(`${flavor} post-implementation, no session commit`, () => {
