@@ -62,7 +62,7 @@ Trace the affected paths; map each acceptance criterion, negative ones too, to a
 
 **An adopted plan is the blueprint**: implement to it without re-deriving. Overrides, in order: (1) **the traced code** wins where the plan contradicts it; (2) **anything newer on the issue from a trusted author**: a later comment by a step 0 trusted author, or a body edit or title rename by an editor step 0 trusts, supersedes the part it touches; (3) **correctness and safety**: a plan step that breaks an invariant is wrong. On conflict, the higher number wins. Existing behavior never cancels a requested change or acceptance criterion; explicit user requirements stay authoritative. Name each deviation and its reason in the PR body. This is the single plan-deviation policy: no caller restatement narrows it, and a caller sentence permitting one override does not remove the other two.
 
-**Mirror the plan's steps into the task tracker** (else the conversation) before writing code, one item per step; derive missing numbers or checks. Complete an item only when its verify point passes. An overridden step closes as a recorded deviation with its own verify point (or the superseding comment), never marked done or left open. No open item may wait on a check that can never run.
+**Mirror the plan's steps into the task tracker** (else the conversation) before writing code, one item per step; derive missing numbers or checks. Complete an item only when its verify point passes. An overridden step closes as a recorded deviation with its own verify point (or the superseding comment), never marked done or left open. An item whose check can never run, because it relies on an overridden step or the environment lacks it, takes a substitute check that proves the step, else closes as a recorded deviation that names the check.
 
 ### 3. Implement the fix
 
@@ -74,7 +74,7 @@ Build the best solution per the repository's engineering rules: conventions, inv
 
 ### 4. Verify before claiming anything
 
-Run the project's build, tests, linters, and the step 2 acceptance checks. Failures this change caused block the PR until fixed; check an alleged pre-existing failure against the unchanged base first. Unavailable checks and verified pre-existing failures do not block. The PR body names each outstanding check, why it did not pass or run, and checks deferred to continuous integration (CI); required release checks stay outstanding until verified.
+Run the project's build, tests, linters, and the step 2 acceptance checks. Close every plan item with evidence or a deviation. Failures this change caused block the PR until fixed; check an alleged pre-existing failure against the unchanged base first. Unavailable checks and verified pre-existing failures do not block. The PR body names each outstanding check, why it did not pass or run, and checks deferred to continuous integration (CI); required release checks stay outstanding until verified. Rerun affected checks after later edits.
 
 ### 5. Commit and push
 
