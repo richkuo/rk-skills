@@ -17,7 +17,7 @@ As the Input of `issueplan`, without its mode rule. A caller can also give a val
 
 ### 1. Resolve the GitHub issue and the tier
 
-Run `issueplan` step 1. Then set the planning tier. It is the tier the user asked for, when they asked for one. Otherwise it is `high` when the `[C<score>]` title prefix is 90 or higher or there is no score (no prefix, or a task with no issue), and `medium` below 90. A **Plan effort** line in the body's `## Execution` block is ignored; say so when one is present.
+Run `issueplan` step 1. Then set the planning tier. It is the tier the user or a calling skill asked for, when one of them asked for one. Otherwise it is `high` when the `[C<score>]` title prefix is 90 or higher or there is no score (no prefix, or a task with no issue), and `medium` below 90. A **Plan effort** line in the body's `## Execution` block is ignored; say so when one is present.
 
 ### 2. Dispatch the Fable 5.2 Plan subagent
 
