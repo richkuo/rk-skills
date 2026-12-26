@@ -233,7 +233,9 @@ if (version.status !== 0 || version.stdout.trim() !== 'linux') {
   process.exit(1)
 }
 
+const imageStart = performance.now()
 const image = ensureImage(DOCKER)
+console.log(`Validator replay integration: the runtime image was ready after ${((performance.now() - imageStart) / 1000).toFixed(1)}s.`)
 
 job('identical sides', async (check) => {
   const r = await replay('identical', ['--old', 'base', '--new', 'base', '--runs', '1', '--cli', stub, '--timeout', '120'])
