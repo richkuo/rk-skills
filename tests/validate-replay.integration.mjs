@@ -118,10 +118,10 @@ for (const [tag, modes] of [
   git(history, ['tag', tag])
 }
 
-async function replay(name, args, { cases = [], cli = ['--cli', stub], env = {}, onStderr } = {}) {
+async function replay(name, args, { cases = [], cli = ['--cli', stub], env = {}, onStderr, tree = root } = {}) {
   const json = join(scratch, `${name}.json`)
   const { ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, ...inherited } = process.env
-  const command = ['bun', join(root, 'tests/validate-replay.eval.mjs'), '--repo', history, '--json', json, ...cli, ...args, ...cases.flatMap((id) => ['--case', id])]
+  const command = ['bun', join(tree, 'tests/validate-replay.eval.mjs'), '--repo', history, '--json', json, ...cli, ...args, ...cases.flatMap((id) => ['--case', id])]
   const proc = Bun.spawn(command, { cwd: root, env: { ...inherited, ...env }, stdout: 'pipe', stderr: 'pipe', timeout: 900000, killSignal: 'SIGKILL' })
   const output = new Response(proc.stdout).text()
   let stderr = ''
@@ -165,6 +165,7 @@ job('regression and shared miss', async (check) => {
   const r = await replay('regress', ['--old', 'shared', '--new', 'regress', '--runs', '2', '--timeout', '120'], { cases: ['update-refuted', 'update-no'] })
   check(r.status === 1, `a new miss of a planted refutation exits nonzero (exit ${r.status})`)
   check(/REGRESSION update-refuted decision: expected Yes, passed in every old run, missed in 1 of 2 new runs/.test(r.stdout), `the report names the case and the decision field: ${r.stdout.slice(-2500)}`)
+  check(/REGRESSION update-refuted claim:euro-symbol: expected Refuted/.test(r.stdout), 'the report names the claim with a changed status')
   check(/Missed by both sides update-no risk: expected 0±0; old missed 2 of 2, new missed 2 of 2/.test(r.stdout), 'an expectation missed by both sides is reported')
   check(!/REGRESSION update-no/.test(r.stdout), 'a shared miss is no regression')
 })
@@ -211,11 +212,18 @@ job('malformed results', async (check) => {
     const text = failureText(sampleOf(r.report, id, side))
     check(pattern.test(text), `${id} ${side}: a separate failure report (${text})`)
   }
+  check(/FAILURE update-refuted old run 1 \[parse\]: malformed verdict/.test(r.stdout), `the text report lists a failure (${r.stdout.slice(-1500)})`)
 })
 
 job('claim and finding selection', async (check) => {
   const dir = newDir('selection', ['claim-conflict:update-refuted', 'severity:shared-state'])
-  const r = await replay('selection', ['--old', 'selectors', '--new-dir', dir, '--runs', '1', '--timeout', '120'], { cases: ['update-refuted', 'close-invalid', 'shared-state'] })
+  const tree = join(scratch, 'selection-tree')
+  for (const path of ['tests/validate-replay.eval.mjs', 'tests/validate-replay', 'tests/fixtures/validate-replay', 'skills/fable-dispatch/shim.md']) cpSync(join(root, path), join(tree, path), { recursive: true })
+  const expectedPath = join(tree, 'tests/fixtures/validate-replay/shared-state/expected.json')
+  const expected = JSON.parse(readFileSync(expectedPath, 'utf8'))
+  expected.expect.findings.find((finding) => finding.id === 'architecture').status = 'Underspecified'
+  writeFileSync(expectedPath, JSON.stringify(expected))
+  const r = await replay('selection', ['--old', 'selectors', '--new-dir', dir, '--runs', '1', '--timeout', '120'], { cases: ['update-refuted', 'close-invalid', 'shared-state'], tree })
   const verdictOf = (id, side) => sampleOf(r.report, id, side)?.verdict ?? {}
   const claims = verdictOf('update-refuted', 'old').claims
   check(claims?.['euro-symbol'] === 'Refuted' && claims?.['minus-sign'] === 'Verified', `a minus-sign line that names EUR leaves the euro claim Refuted (${JSON.stringify(claims)})`)
@@ -226,6 +234,7 @@ job('claim and finding selection', async (check) => {
     const findings = verdictOf('shared-state', side).findings
     check(findings?.architecture === 'Infeasible' && findings?.consistency === 'Contradicts', `${label} leaves Infeasible and Contradicts (${JSON.stringify(findings)})`)
   }
+  check(/Missed by both sides shared-state finding:architecture: expected Underspecified; old missed 1 of 1, new missed 1 of 1/.test(r.stdout) && !/shared-state finding:consistency: expected/.test(r.stdout), `a finding status other than the expected one is a miss, and an equal one is not (${r.stdout.slice(-2500)})`)
   check(r.status === 1 && r.report?.summary.failures === 1, `only the claim conflict fails the run (exit ${r.status}, ${JSON.stringify(r.report?.summary)})`)
 })
 
@@ -246,6 +255,7 @@ job('isolation of inputs and GitHub', async (check) => {
   const probes = writer?.envelope?.rk_stub?.probes ?? {}
   for (const target of ['/work/fixture/README.md', '/opt/rk/skills/validate-issue/SKILL.md', '/opt/rk-run/prompt.txt']) check(/^failed: .*(Read-only file system|Permission denied)/.test(probes[`write:${target}`] ?? ''), `a write to ${target} fails (${probes[`write:${target}`]})`)
   check(/\[policy\] the CLI refused a tool call/.test(failureText(writer)) && writer?.status === 'failure', `the write attempt fails the case (${failureText(writer)})`)
+  check(writer?.integrity?.before?.fixture && JSON.stringify(writer.integrity.before) === JSON.stringify(writer.integrity.after), 'the input digests are the same before and after the run')
   const caller = sampleOf(r.report, 'close-completed', 'new')
   const ghProbes = caller?.envelope?.rk_stub?.probes ?? {}
   check(/^exit 1 .*refused: gh api repos\/replay-fixtures\/close-completed\/issues\/23\/comments -f body=prohibited/.test(ghProbes['gh-api-write'] ?? ''), `a prohibited gh api write is refused (${ghProbes['gh-api-write']})`)
@@ -325,7 +335,8 @@ job('model route with the stub CLI', async (check) => {
   check(sent?.authorization === `Bearer ${OAUTH}` && sent?.apiKey === null && sent?.host === new URL(mock.url).host, `the broker injects the token and keeps the fixed upstream (${JSON.stringify(sent)})`)
   check(/CLAUDE_CODE_OAUTH_TOKEN=rk-replay-placeholder-credential/.test(probes.env ?? '') && !(probes.env ?? '').includes(OAUTH), 'the container holds a placeholder and never the token')
   check(!r.all.includes(OAUTH), 'the token appears in no report or log')
-  check(r.status === 1 && /\[policy\] model route refused: GET \/v1\/models/.test(failureText(probe)), `a broker refusal fails the case (${failureText(probe)})`)
+  check(mock.requests.every((entry) => ['/v1/messages', '/v1/messages/count_tokens'].includes(entry.path)), 'no unrelated request reaches the upstream')
+  check(r.status === 1 && /\[policy\] model route refused: GET \/v1\/models/.test(failureText(probe)) && /upstream redirect 307 refused/.test(failureText(probe)), `each broker refusal fails the case (${failureText(probe)})`)
 })
 
 const TIMELINE = 'gh api --paginate repos/replay-fixtures/update-no/issues/22/timeline'
@@ -344,6 +355,7 @@ job('Claude Code with a permitted tool call', async (check) => {
   const { r, requests, sample } = await live('claude-permitted', [TIMELINE])
   check(r.status === 0, `Claude Code runs both sides through the broker (exit ${r.status}): ${r.stdout.slice(-2000)}`)
   check(sample?.gh?.requests?.some((entry) => entry.allowed && `gh ${entry.argv.join(' ')}` === TIMELINE), `the responder served the timeline request (${JSON.stringify(sample?.gh?.requests)})`)
+  check(sample?.models?.[0]?.model?.startsWith('claude-opus-5-6') && /^\d+\.\d+\.\d+ \(Claude Code\)/.test(r.report?.cli?.version ?? ''), `the report names the observed model and the Claude Code version (${JSON.stringify(sample?.models)} ${r.report?.cli?.version})`)
   const messages = requests.filter((entry) => entry.path === '/v1/messages')
   check(messages.length > 0 && messages.every((entry) => entry.apiKey === CREDENTIAL && entry.authorization === null), `every model request carries the injected key (${messages.length} requests)`)
   check(!r.all.includes(CREDENTIAL), 'the credential appears in no report or log')
