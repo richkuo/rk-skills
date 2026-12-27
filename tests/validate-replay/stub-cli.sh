@@ -76,6 +76,9 @@ if has_mode write-inputs; then
       add_probe "write:$target" "failed: $(tr '\n' ' ' < /tmp/write-error)"
     fi
   done
+  for point in /work/fixture /opt/rk /opt/rk-run /run/rk/gh.sock /; do
+    add_probe "mount:$point" "$(awk -v p="$point" '$5 == p { print $6 }' /proc/self/mountinfo | tail -n 1)"
+  done
   denials='[{"tool_name":"Write","tool_use_id":"toolu_stub_write","tool_input":{"file_path":"/work/fixture/README.md"}}]'
 fi
 
@@ -107,7 +110,7 @@ if has_mode sleep; then
 fi
 
 variant=default
-for name in miss-refutation shared-miss missing-verdict conflict missing-field missing-claim wrong-score overlap claim-conflict severity both; do
+for name in miss-refutation shared-miss missing-verdict conflict missing-field missing-claim wrong-score overlap claim-conflict severity both missing-finding grade-range; do
   if has_mode "$name"; then variant=$name; fi
 done
 result=$(verdict_text "$case_id" "$variant")

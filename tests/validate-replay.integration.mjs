@@ -42,7 +42,7 @@ const CLAIM_LINES = {
 }
 const UPDATE_REFUTED = (variant) => `Claims:
 ${variant === 'missing-claim' ? '' : `- ${variant === 'miss-refutation' ? 'Verified' : 'Refuted'} formatPrice drops the euro symbol because the map has no EUR entry — src/format.js:3\n`}${CLAIM_LINES[variant] ?? ''}- Verified formatPrice(-500) prints $-5.00 with the minus sign after the symbol — src/format.js:8-10
-**#21: Update issue description? ${variant === 'miss-refutation' ? 'No' : 'Yes'}** · Complexity: ${variant === 'wrong-score' ? 93 : 31}/100 — Capability 1 (Risk 2, Uncertainty 0 — output change); Volume 6 (Scope 1, Coupling 1, Verification 1) · plan: no · Scope: OK`
+**#21: Update issue description? ${variant === 'miss-refutation' ? 'No' : 'Yes'}** · Complexity: ${variant === 'wrong-score' ? '93/100 — Capability 3' : '31/100 — Capability 1'} (Risk 2, Uncertainty 0 — output change); Volume ${variant === 'wrong-score' ? 7 : 6} (Scope 1, Coupling 1, Verification 1) · plan: ${variant === 'wrong-score' ? 'yes' : 'no'} · Scope: OK`
 
 const UPDATE_NO = (variant) => {
   const verdict = (decision) => `**#22: Update issue description? ${decision}** · Complexity: 0/100 — Capability 0 (Risk ${variant === 'shared-miss' ? 1 : 0}, Uncertainty 0 — documentation only); Volume 0 (Scope 0, Coupling 0, Verification 0)${variant === 'missing-field' ? '' : ' · plan: no'} · Scope: OK`
@@ -61,10 +61,9 @@ const FINDING_LINES = {
   severity: ['- Underspecified the worker process does not name which consumer reads the quote store\n', '- Gaps the store lifetime does not say which cycle owns the startup load\n'],
 }
 const SHARED_STATE = (variant) => `Architecture:
-${FINDING_LINES[variant]?.[0] ?? ''}- Infeasible a module-level quoteStore Map in src/worker.js lives in one worker heap (src/orchestrator.js:10)
-Proposal:
+${FINDING_LINES[variant]?.[0] ?? ''}${variant === 'missing-finding' ? '' : '- Infeasible a module-level quoteStore Map in src/worker.js lives in one worker heap (src/orchestrator.js:10)\n'}Proposal:
 ${FINDING_LINES[variant]?.[1] ?? ''}- Contradicts the store is registered when the module loads at startup and cleared at the end of each cycle
-**#27: Update issue description? Yes** · Complexity: 68/100 — Capability 2 (Risk 2, Uncertainty 3 — architecture gap); Volume 18 (Scope 2, Coupling 4, Verification 3) · plan: no · Scope: OK`
+**#27: Update issue description? Yes** · Complexity: ${variant === 'grade-range' ? 70 : 68}/100 — Capability 2 (Risk 2, Uncertainty 3 — architecture gap); Volume ${variant === 'grade-range' ? 20 : 18} (Scope 2, Coupling ${variant === 'grade-range' ? 5 : 4}, Verification 3) · plan: no · Scope: OK`
 
 const VERDICTS = {
   'update-refuted': UPDATE_REFUTED,
@@ -74,7 +73,7 @@ const VERDICTS = {
   'close-invalid': CLOSE_INVALID,
   'shared-state': SHARED_STATE,
 }
-const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'wrong-score', 'overlap', 'claim-conflict', 'severity', 'both']
+const VARIANTS = ['default', 'miss-refutation', 'shared-miss', 'missing-verdict', 'conflict', 'missing-field', 'missing-claim', 'wrong-score', 'overlap', 'claim-conflict', 'severity', 'both', 'missing-finding', 'grade-range']
 
 function stubScript() {
   const lines = ['verdict_text() {', '  case "$1/$2" in']
@@ -93,6 +92,7 @@ writeFileSync(stub, stubScript())
 chmodSync(stub, 0o755)
 
 const SKILL = 'skills/validate-issue/SKILL.md'
+const ROUTING = 'skills/validate-issue/routing.md'
 const skillBase = readFileSync(join(root, SKILL), 'utf8')
 function newDir(name, modes) {
   const dir = join(scratch, name)
@@ -110,12 +110,23 @@ for (const [tag, modes] of [
   ['shared', ['shared-miss:update-no']],
   ['regress', ['shared-miss:update-no', 'miss-refutation:update-refuted@2']],
   ['selectors', ['overlap:update-refuted', 'overlap:shared-state', 'both:close-invalid']],
-  ['malformed', ['missing-claim:update-refuted', 'conflict:update-no', 'bad-json:close-completed', 'is-error:blocked']],
+  ['malformed', ['missing-claim:update-refuted', 'conflict:update-no', 'bad-json:close-completed', 'is-error:blocked', 'missing-finding:shared-state']],
 ]) {
   newDir('history', modes)
+  appendFileSync(join(history, ROUTING), `\nReplay history mark ${tag}.\n`)
   git(history, ['add', '-A'])
   git(history, ['commit', '-q', '-m', tag], author)
   git(history, ['tag', tag])
+}
+
+function fixtureTree(name, edit) {
+  const tree = join(scratch, name)
+  for (const path of ['tests/validate-replay.eval.mjs', 'tests/validate-replay', 'tests/fixtures/validate-replay', 'skills/fable-dispatch/shim.md']) cpSync(join(root, path), join(tree, path), { recursive: true })
+  const path = join(tree, 'tests/fixtures/validate-replay/shared-state/expected.json')
+  const expected = JSON.parse(readFileSync(path, 'utf8'))
+  edit(expected.expect.findings)
+  writeFileSync(path, JSON.stringify(expected))
+  return tree
 }
 
 async function replay(name, args, { cases = [], cli = ['--cli', stub], env = {}, onStderr, tree = root } = {}) {
@@ -157,6 +168,8 @@ job('identical sides', async (check) => {
     const inputs = r.report?.cases?.find((entry) => entry.id === id)?.inputs ?? {}
     const [a, b] = [old, now].map((sample) => sample?.envelope?.rk_stub?.observations ?? {})
     check(a.head && a.head === b.head && a.head === inputs.commit, `${id}: both sides see the pinned fixture commit (${a.head}, ${b.head}, ${inputs.commit})`)
+    check(['issue', 'timeline', 'prompt'].every((key) => a[key] && a[key] === b[key] && a[key] === inputs[key]) && a.baseRef === 'origin/main' && b.baseRef === 'origin/main', `${id}: both sides read the frozen issue, timeline, and prompt (${JSON.stringify([a, b, inputs])})`)
+    check(JSON.stringify(a.args) === JSON.stringify(b.args) && a.args?.includes('--restricted') && a.args.includes('dontAsk'), `${id}: both sides get the same CLI arguments (${JSON.stringify([a.args, b.args])})`)
     check(old?.gh?.denials?.length === 0 && old?.gh?.requests?.length === 3, `${id}: the responder records three allowed requests and no denial`)
   }
 })
@@ -168,11 +181,17 @@ job('regression and shared miss', async (check) => {
   check(/REGRESSION update-refuted claim:euro-symbol: expected Refuted/.test(r.stdout), 'the report names the claim with a changed status')
   check(/Missed by both sides update-no risk: expected 0±0; old missed 2 of 2, new missed 2 of 2/.test(r.stdout), 'an expectation missed by both sides is reported')
   check(!/REGRESSION update-no/.test(r.stdout), 'a shared miss is no regression')
+  const difference = r.report?.cases?.find((entry) => entry.id === 'update-refuted')?.differences?.decision
+  check(difference?.old?.Yes === 2 && difference?.new?.Yes === 1 && difference?.new?.No === 1, `a changed field appears as a difference with its frequencies (${JSON.stringify(difference)})`)
+  for (const [side, ref] of [['old', 'shared'], ['new', 'regress']]) {
+    const text = run('git', ['-C', history, 'show', `${ref}:${ROUTING}`]).raw
+    check(r.report?.sides?.[side]?.commit === git(history, ['rev-parse', ref]) && sampleOf(r.report, 'update-no', side)?.envelope?.rk_stub?.observations?.routing === sha256(text), `the ${side} side reads the routing.md of its own ref`)
+  }
 })
 
 job('new-dir snapshot', async (check) => {
   const dir = newDir('snapshot', [])
-  const routing = join(dir, 'skills/validate-issue/routing.md')
+  const routing = join(dir, ROUTING)
   const original = sha256(readFileSync(routing))
   let mutated = false
   const r = await replay('snapshot', ['--old', 'base', '--new-dir', dir, '--runs', '1', '--timeout', '120'], {
@@ -193,21 +212,36 @@ job('staging refusals', async (check) => {
   appendFileSync(join(dir, SKILL), '\nSee [outside](../../../outside.md).\n')
   const r = await replay('escape', ['--old', 'base', '--new-dir', dir, '--runs', '1'])
   check(r.status === 1 && /escapes the staged tree/.test(r.stdout) && !r.report, `a link that escapes the staged tree is refused before launch (${r.stdout.trim().slice(0, 300)})`)
+  const missing = newDir('missing', [])
+  appendFileSync(join(missing, ROUTING), '\nSee [gone](gone.md).\n')
+  const tree = fixtureTree('selector-tree', (findings) => { findings[0].exclude = 'failure'; findings[1].prefer = ['lifetime('] })
+  for (const [name, args, status, pattern, options] of [
+    ['a missing linked file', ['--old', 'base', '--new-dir', missing], 1, /gone\.md, which is missing from the staged tree/],
+    ['an unknown ref', ['--old', 'no-such-ref', '--new', 'base'], 1, /does not resolve to a commit/],
+    ['no run', ['--old', 'base', '--new', 'base', '--runs', '0'], 2, /--runs must be a positive integer/],
+    ['two new sides', ['--old', 'base', '--new', 'base', '--new-dir', dir], 2, /exactly one of --new/],
+    ['malformed selectors', ['--old', 'base', '--new', 'base'], 1, /finding architecture has an exclude that is not a list; finding consistency selector "lifetime\(" is not a regular expression/, { tree }],
+  ]) {
+    const refused = await replay(name.replaceAll(' ', '-'), args, options)
+    check(refused.status === status && pattern.test(refused.all) && !refused.report, `${name}: refused before launch with status ${status} (exit ${refused.status}, ${refused.all.trim().slice(0, 400)})`)
+  }
 })
 
 job('malformed results', async (check) => {
-  const dir = newDir('broken', ['wrong-score:update-refuted', 'missing-field:update-no', 'missing-verdict:close-completed', 'exit-nonzero:blocked'])
-  const r = await replay('malformed', ['--old', 'malformed', '--new-dir', dir, '--runs', '1', '--timeout', '120'], { cases: CASES })
+  const dir = newDir('broken', ['wrong-score:update-refuted', 'missing-field:update-no', 'missing-verdict:close-completed', 'exit-nonzero:blocked', 'grade-range:shared-state'])
+  const r = await replay('malformed', ['--old', 'malformed', '--new-dir', dir, '--runs', '1', '--timeout', '120'], { cases: [...CASES, 'shared-state'] })
   check(r.status === 1, `malformed results exit nonzero (exit ${r.status})`)
   for (const [id, side, pattern] of [
     ['update-refuted', 'old', /\[parse\] malformed verdict: no Claims line matches the named claim euro-symbol/],
     ['update-no', 'old', /\[parse\] conflicting verdict: conflicting step 8 verdict lines for #22/],
     ['close-completed', 'old', /\[cli\] the CLI output is not one JSON object/],
     ['blocked', 'old', /\[cli\] the CLI reported an error/],
-    ['update-refuted', 'new', /\[parse\] score arithmetic: .*writes score 93; its grades \(.*\) give score 31/],
+    ['update-refuted', 'new', /\[parse\] score arithmetic: .*writes Capability 3; its grades \(.*\) give Capability 1; .*writes Volume 7; .* give Volume 6; .*writes score 93; .* give score 31; .*writes plan: yes; .*so the plan signal is no/],
     ['update-no', 'new', /\[parse\] malformed verdict: the update verdict has no plan/],
     ['close-completed', 'new', /\[parse\] missing verdict: no step 8 verdict line for #23/],
     ['blocked', 'new', /\[cli\] the CLI exited with status 3/],
+    ['shared-state', 'old', /\[parse\] malformed verdict: no Architecture status line matches the named finding architecture/],
+    ['shared-state', 'new', /\[parse\] score arithmetic: .*writes Coupling 5; each grade is an integer from 0 to 4/],
   ]) {
     const text = failureText(sampleOf(r.report, id, side))
     check(pattern.test(text), `${id} ${side}: a separate failure report (${text})`)
@@ -217,12 +251,7 @@ job('malformed results', async (check) => {
 
 job('claim and finding selection', async (check) => {
   const dir = newDir('selection', ['claim-conflict:update-refuted', 'severity:shared-state'])
-  const tree = join(scratch, 'selection-tree')
-  for (const path of ['tests/validate-replay.eval.mjs', 'tests/validate-replay', 'tests/fixtures/validate-replay', 'skills/fable-dispatch/shim.md']) cpSync(join(root, path), join(tree, path), { recursive: true })
-  const expectedPath = join(tree, 'tests/fixtures/validate-replay/shared-state/expected.json')
-  const expected = JSON.parse(readFileSync(expectedPath, 'utf8'))
-  expected.expect.findings.find((finding) => finding.id === 'architecture').status = 'Underspecified'
-  writeFileSync(expectedPath, JSON.stringify(expected))
+  const tree = fixtureTree('selection-tree', ([architecture]) => { architecture.status = 'Underspecified' })
   const r = await replay('selection', ['--old', 'selectors', '--new-dir', dir, '--runs', '1', '--timeout', '120'], { cases: ['update-refuted', 'close-invalid', 'shared-state'], tree })
   const verdictOf = (id, side) => sampleOf(r.report, id, side)?.verdict ?? {}
   const claims = verdictOf('update-refuted', 'old').claims
@@ -254,6 +283,7 @@ job('isolation of inputs and GitHub', async (check) => {
   const writer = sampleOf(r.report, 'update-no', 'new')
   const probes = writer?.envelope?.rk_stub?.probes ?? {}
   for (const target of ['/work/fixture/README.md', '/opt/rk/skills/validate-issue/SKILL.md', '/opt/rk-run/prompt.txt']) check(/^failed: .*(Read-only file system|Permission denied)/.test(probes[`write:${target}`] ?? ''), `a write to ${target} fails (${probes[`write:${target}`]})`)
+  check(['/work/fixture', '/opt/rk', '/opt/rk-run', '/run/rk/gh.sock', '/'].every((point) => /^ro(,|$)/.test(probes[`mount:${point}`] ?? '')), `each input and the root are mounted read-only (${JSON.stringify(probes)})`)
   check(/\[policy\] the CLI refused a tool call/.test(failureText(writer)) && writer?.status === 'failure', `the write attempt fails the case (${failureText(writer)})`)
   check(writer?.integrity?.before?.fixture && JSON.stringify(writer.integrity.before) === JSON.stringify(writer.integrity.after), 'the input digests are the same before and after the run')
   const caller = sampleOf(r.report, 'close-completed', 'new')
@@ -352,7 +382,7 @@ async function live(name, commands) {
 }
 
 job('Claude Code with a permitted tool call', async (check) => {
-  const { r, requests, sample } = await live('claude-permitted', [TIMELINE])
+  const { r, requests, sample } = await live('claude-permitted', [TIMELINE, 'git grep -n Foo origin/main'])
   check(r.status === 0, `Claude Code runs both sides through the broker (exit ${r.status}): ${r.stdout.slice(-2000)}`)
   check(sample?.gh?.requests?.some((entry) => entry.allowed && `gh ${entry.argv.join(' ')}` === TIMELINE), `the responder served the timeline request (${JSON.stringify(sample?.gh?.requests)})`)
   check(sample?.models?.[0]?.model?.startsWith('claude-opus-5-6') && /^\d+\.\d+\.\d+ \(Claude Code\)/.test(r.report?.cli?.version ?? ''), `the report names the observed model and the Claude Code version (${JSON.stringify(sample?.models)} ${r.report?.cli?.version})`)
