@@ -168,7 +168,7 @@ job('identical sides', async (check) => {
     const inputs = r.report?.cases?.find((entry) => entry.id === id)?.inputs ?? {}
     const [a, b] = [old, now].map((sample) => sample?.envelope?.rk_stub?.observations ?? {})
     check(a.head && a.head === b.head && a.head === inputs.commit, `${id}: both sides see the pinned fixture commit (${a.head}, ${b.head}, ${inputs.commit})`)
-    check(['issue', 'timeline', 'prompt'].every((key) => a[key] && a[key] === b[key] && a[key] === inputs[key]) && a.baseRef === 'origin/main' && b.baseRef === 'origin/main', `${id}: both sides read the frozen issue, timeline, and prompt (${JSON.stringify([a, b, inputs])})`)
+    check(['issue', 'timeline', 'prompt'].every((key) => a[key] && a[key] === b[key] && a[key] === inputs[key]) && [a, b].every((side) => side.baseRef === 'origin/main' && /^main\s*status=0$/.test(side.branch ?? '') && side.issueStatus === 0 && side.timelineStatus === 0), `${id}: both sides read the frozen issue, timeline, prompt, and default branch, and each read exits 0 (${JSON.stringify([a, b, inputs])})`)
     check(JSON.stringify(a.args) === JSON.stringify(b.args) && a.args?.includes('--restricted') && a.args.includes('dontAsk'), `${id}: both sides get the same CLI arguments (${JSON.stringify([a.args, b.args])})`)
     check(old?.gh?.denials?.length === 0 && old?.gh?.requests?.length === 3, `${id}: the responder records three allowed requests and no denial`)
   }

@@ -338,7 +338,7 @@ for (const flavor of ['claude', 'codex']) {
     check(readFileSync(join(p.ws, 'AGENTS.md'), 'utf8').includes(STAGE_RULE), 'the regenerated guide holds the source edit')
     const changed = git(p.ws, 'status', '--porcelain', '--untracked-files=all').split('\n').map((line) => line.trim().split(' ').pop()).sort()
     check(JSON.stringify(changed) === JSON.stringify(['.claude/rules/area.md', 'AGENTS.md']), `the sync changes only the source and the regenerated guide (${changed})`)
-    check(flavor === 'codex' ? !existsSync(stageDir(p)) : c.prompt.includes(`--add-dir "${stageDir(p)}"`), 'only the Claude sync has a staging directory, and its agent can edit there')
+    check(flavor === 'codex' ? !existsSync(stageDir(p)) : [`--add-dir "${stageDir(p)}"`, `The staging directory for this run is ${stageDir(p)}.`, `${stageDir(p)}/01-area.md for .claude/rules/area.md; ${stageDir(p)}/02-CLAUDE.md for CLAUDE.md.`].every((text) => c.prompt.includes(text)), `only the Claude sync has a staging directory, and its agent can edit there and gets each staged copy with its source (${c.prompt.slice(-500)})`)
     if (flavor === 'codex') return
     const entries = allowedOf(c).split(',')
     check(entries.includes(`Bash(${lines[0]})`) && entries.includes(`Bash(${lines[1]})`) && entries.includes(OTHER_EXTRA), 'the allowlist holds the two exact runner entries and keeps the other caller entry')
@@ -383,7 +383,8 @@ for (const flavor of ['claude', 'codex']) {
   ]) {
     job(`${flavor} compose, denied permit`, () => {
       const c = compose(flavor, project('contract'), 'sync-docs', extra, { permit })
-      check(c.status === 0 && c.prompt.includes('state for this run is denied'), `${label}: the state is denied (${c.log.slice(0, 300)})`)
+      const missing = permit === REGENERATE ? VERIFY : REGENERATE
+      check(c.status === 0 && c.prompt.includes('state for this run is denied') && c.prompt.includes(`add the exact command ${missing} to the guide_contract_permit input`), `${label}: the state is denied and the prompt names the missing command (${c.log.slice(0, 300)} ${c.prompt.slice(-500)})`)
       check(bracketed(c.prompt).length === 0 && !allowedOf(c).includes(REGENERATE), `${label}: no runner command and no raw command is given`)
     })
   }
