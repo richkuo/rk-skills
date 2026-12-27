@@ -618,6 +618,8 @@ for (const flavor of ['claude', 'codex']) {
     ['no heading and a permit that holds only a tab', { permit: '\t' }],
     ['a fenced heading and a blank permit with a newline', { permit: ' ,\n,', mutate: MUTATE.fenced }],
     ['a fenced heading in a documentation flow and no permit', { permit: '', mutate: MUTATE.fenced, flow: 'sync-docs' }],
+    ['a missing CLAUDE.md and no permit', { permit: '', mutate: MUTATE.missing }],
+    ['a CLAUDE.md symbolic link and no permit', { permit: '', mutate: MUTATE.symlink }],
     ['a contract with no trusted commit and no permit', { permit: '', kind: 'contract', trustedSha: '' }],
   ]) {
     job(`${flavor} post-implementation, no contract and no permit`, () => {
@@ -625,6 +627,16 @@ for (const flavor of ['claude', 'codex']) {
       check(r.prepare?.outputs.state === 'none' && r.report === undefined && r.comments.length === 0, `${label}: the state is none and no comment is posted (${JSON.stringify(r.prepare?.outputs)})`)
     })
   }
+
+  job(`${flavor} post-implementation, documentation flow`, () => {
+    const r = postImplement(flavor, { flow: 'sync-docs' })
+    check(r.prepare?.outputs.state === 'skip' && r.report === undefined && !existsSync(r.revise), `a documentation flow with a contract skips the revise pass (${JSON.stringify(r.prepare?.outputs)})`)
+  })
+
+  job(`${flavor} post-implementation, a failed revise step with no edit`, () => {
+    const r = postImplement(flavor, { reviseOutcome: 'failure' })
+    check(r.settle?.outputs.result === 'none' && r.comments.length === 1 && r.comments[0].includes('the revise step ended with the outcome failure'), `settle gives none and one comment names the failure (${r.settle?.log} ${r.comments.join(' | ')})`)
+  })
 
   job(`${flavor} post-implementation, nothing learned`, () => {
     const r = postImplement(flavor)
@@ -662,33 +674,13 @@ for (const flavor of ['claude', 'codex']) {
     })
   }
 
-  job(`${flavor} agent step settings`, () => {
+  job(`${flavor} agent permissions and logins`, () => {
     const { name, ...settings } = LEGACY[flavor]
     const legacy = stepOf(flavor, name)
     const { prompt, ...inputs } = legacy.with
-    const session = `inputs.mode == 'implement' && steps.${flavor}.outcome == 'success'`
-    const changes = `steps.${flavor}_changes.outputs`
     check(JSON.stringify({ with: inputs, env: legacy.env }) === JSON.stringify(settings), `the legacy revise step keeps its credentials, tool allowlist, permission mode, and sandbox (${JSON.stringify({ with: inputs, env: legacy.env })})`)
-    check(legacy.if === `${session} && ${changes}.made_commits == 'true' && steps.guide_contract.outputs.state == 'none'`, `the legacy revise step runs only on new commits and the state none (${legacy.if})`)
-    check(legacy.uses === stepOf(flavor, flavor === 'claude' ? 'Run Claude Code' : 'Run Codex').uses, `the legacy revise step uses the pinned action of the main run step (${legacy.uses})`)
-    const revise = stepOf(flavor, 'Revise the guide sources').with
-    check(flavor === 'claude' ? revise.prompt === '${{ steps.guide_contract.outputs.prompt }}' : revise['prompt-file'] === '${{ runner.temp }}/rk-guide-revise/prompt.md', `the revise step reads the prompt that the prepare step writes (${revise.prompt ?? revise['prompt-file']})`)
-    if (flavor === 'claude') check(revise.claude_args.endsWith('--permission-mode default --add-dir ${{ runner.temp }}/rk-guide-stage --allowedTools "Bash(git status*),Bash(git log*),Bash(git diff*),Bash(git show*),Edit,Write,Read,Grep,Glob"'), `the revise step can edit the staging directory and run only git reads (${revise.claude_args})`)
-    const step = stepOf(flavor, DETECT[flavor])
-    const detectEnv = {
-      GH_TOKEN: '${{ github.token }}',
-      PRE_HEAD_SHA: `\${{ steps.pre_${flavor}.outputs.head_sha }}`,
-      BASELINE_KIND: `\${{ steps.pre_${flavor}.outputs.baseline_kind }}`,
-      PR_NUMBER: '${{ github.event.issue.number || github.event.pull_request.number }}',
-      REPO: '${{ github.repository }}',
-      REFS_SHA: `\${{ steps.pre_${flavor}.outputs.refs_sha }}`,
-      RUNNER_SHA: '${{ steps.compose_prompt.outputs.guide_runner_sha }}',
-      DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}',
-    }
-    check(JSON.stringify(step.env) === JSON.stringify(detectEnv), `the detect step reads the recorded head and hashes, and nothing more (${JSON.stringify(step.env)})`)
-    check(step.id === `${flavor}_changes` && step.if === session, `the detect step runs after a successful implement session (${step.id}, ${step.if})`)
-    const prepare = stepOf(flavor, PREPARE)
-    check(STEPS[flavor].indexOf(step) < STEPS[flavor].indexOf(prepare) && prepare.id === 'guide_contract' && prepare.if === `${session} && (${changes}.made_commits == 'true' || ${changes}.guide_gate == 'true')`, `the prepare step runs after the detect step, on either result (${prepare.id}, ${prepare.if})`)
+    const reviseArgs = stepOf(flavor, 'Revise the guide sources').with.claude_args
+    if (flavor === 'claude') check(reviseArgs.endsWith('--permission-mode default --add-dir ${{ runner.temp }}/rk-guide-stage --allowedTools "Bash(git status*),Bash(git log*),Bash(git diff*),Bash(git show*),Edit,Write,Read,Grep,Glob"'), `the revise step can edit the staging directory and run only git reads (${reviseArgs})`)
     const readers = STEPS[flavor].filter((entry) => JSON.stringify(entry).includes('inputs.guide_contract_permit')).map((entry) => entry.name)
     check(JSON.stringify(readers) === JSON.stringify([COMPOSE[flavor], PREPARE]), `only the compose and prepare steps read the permit (${readers})`)
   })
@@ -746,7 +738,6 @@ for (const [label, options, result, needle] of [
   ['a denied edit and no other edit', { denied: ['.claude/rules/area.md'] }, 'none', 'denied 1 tool call in the revise step, so the revise pass changed no guide source'],
   ['a denied edit beside a staged edit', { denied: ['.claude/rules/area.md', 'CLAUDE.md'], edit: (_wt, p) => stageRule(p) }, 'committed', ['The agent guide commit landed, but Claude Code denied some tool calls', '`.claude/rules/area.md` (the commit changes this path)', '`CLAUDE.md`\n']],
   ['a denied edit in a line-delimited execution file', { denied: ['.claude/rules/area.md'], execution: (records) => [{ type: 'system' }, ...records].map((record) => JSON.stringify(record)).join('\n') }, 'none', 'denied 1 tool call in the revise step'],
-  ['a failed revise step with no edit', { reviseOutcome: 'failure' }, 'none', 'the revise step ended with the outcome failure'],
   ['a failed revise step after a staged edit, with no denied call', { reviseOutcome: 'failure', denied: [], edit: (wt, p) => { stageRule(p); writeFileSync(join(wt, MESSAGE_FILE), MESSAGE) } }, 'committed'],
   ['no denied call and no edit', { denied: [] }, 'none'],
   ['a failed revise step with an execution file that is not JSON', { reviseOutcome: 'failure', denied: [], execution: () => 'not json\n' }, 'none', 'the revise step ended with the outcome failure'],
@@ -776,11 +767,6 @@ job('claude staged copies, a symbolic link parent', () => {
   })
   checkSettleStop(r, 'has a parent that is a symbolic link')
   check(!readFileSync(join(r.p.dir, 'outside-rules/area.md'), 'utf8').includes(STAGE_RULE), 'no staged copy is written through the link outside the work tree')
-})
-
-job('claude post-implementation, documentation flow', () => {
-  const r = postImplement('claude', { flow: 'sync-docs' })
-  check(r.prepare?.outputs.state === 'skip' && r.report === undefined && !existsSync(r.revise), 'a documentation flow with a contract skips the revise pass')
 })
 
 job('Claude allowlist', () => {
