@@ -619,7 +619,7 @@ for (const flavor of ['claude', 'codex']) {
   for (const [label, options] of [
     ['no heading and no permit', { permit: '' }],
     ['no heading and a permit that holds only a tab', { permit: '\t' }],
-    ['a fenced heading and a blank permit with a newline', { permit: ' ,\n,', mutate: MUTATE.fenced }],
+    ['a fenced heading and a blank permit with a tab and a newline', { permit: ' ,\t,\n,', mutate: MUTATE.fenced }],
     ['a fenced heading in a documentation flow and no permit', { permit: '', mutate: MUTATE.fenced, flow: 'sync-docs' }],
     ['a missing CLAUDE.md and no permit', { permit: '', mutate: MUTATE.missing }],
     ['a CLAUDE.md symbolic link and no permit', { permit: '', mutate: MUTATE.symlink }],
