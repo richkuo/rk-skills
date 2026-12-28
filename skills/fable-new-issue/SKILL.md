@@ -11,7 +11,7 @@ Delegate issue drafting to a **Fable 5.2** subagent, then file it from the main 
 
 Same as `new-issue`:
 - A description of the bug/feature/task to file.
-- **Nothing**: derive from the current conversation. The main agent first writes a faithful summary of the discussed bug/design/follow-up (with any file paths or symbols already named) to a scratchpad file and hands that path to the subagent as the source description.
+- **Nothing**: derive from the current conversation. The main agent first chooses the one issue to file by new-issue's Input rule. When no candidate converged, stop before any dispatch, file nothing, and ask the user which one to file. Then the main agent writes a faithful summary of the discussed bug/design/follow-up (with any file paths or symbols already named) to a scratchpad file and hands that path to the subagent as the source description.
 - Optionally `owner/repo` or a repo path when the issue belongs elsewhere.
 
 ## Steps
@@ -62,7 +62,7 @@ Footer: `Created with LLM: <model that served> | <recorded tier> | Harness: <har
 
 ### 6. Report
 
-Terse: issue URL, number, one-line summary, complexity score, any unfiled follow-ups from the subagent, and a note that small spot-check fixes were applied (if any). Offer "validate issue" / "work on issue" as next steps in one line.
+Terse: issue URL, number, one-line summary, complexity score, any unfiled follow-ups from the subagent, any other candidates from the conversation that were not filed, and a note that small spot-check fixes were applied (if any). Offer "validate issue" / "work on issue" as next steps in one line.
 
 ## Notes
 
