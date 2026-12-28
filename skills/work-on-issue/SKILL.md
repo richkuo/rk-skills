@@ -66,7 +66,7 @@ Trace the affected paths; map each acceptance criterion, negative ones too, to a
 
 ### 3. Implement the fix
 
-Build the best solution per the repository's engineering rules: conventions, invariants, an issue-scoped diff, and docs the change makes stale.
+Build the best solution per the repository's engineering rules: conventions, invariants, an issue-scoped diff, and docs the change makes stale. Support the ordinary path, each case the issue names, and each case that works today. Give any other case a safe refusal (stop before any change with a clear message), unless a refusal would put money, data, security, or an auto-protective mechanism at risk.
 
 **New tests.** Never add, plan, request, recommend, or require new unit tests, including new cases in existing files, optional work, and follow-up issues, and never flag missing unit coverage. Classify each case by what it verifies, regardless of its name or file. A unit test checks one component in isolation; calling a helper alone or through a test wrapper is a unit test. A new test must verify integration across a real interface between distinct production components, with an assertion that depends on both sides working together, such as a handler storing a record in a real database, or a receipt module passing a negative refund to the real currency formatter and displaying the signed result. Integration tests may stub external third-party services. Never call live services that can cause charges, send messages, or produce other side effects.
 

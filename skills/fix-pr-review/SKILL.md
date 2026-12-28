@@ -52,11 +52,13 @@ Apply [red-flags-and-mistakes.md](red-flags-and-mistakes.md), including the **sa
 
 **Yardstick**: the union of asks of the issue(s) this PR closes, else the PR body's stated scope. Classify each Confirmed, Partial, or Judgment finding's remedy; first match decides. A reviewer-routed `### Create Follow-up Issue` finding is filed, never implemented, unless Rule 1 matches (the disposition says so).
 
-1. **PR-caused — always in scope.** Defect in code this PR adds or changes, or a hazard it creates → implement, however much mechanism; nothing later reclassifies it.
+1. **PR-caused — always in scope.** Defect in code this PR adds or changes, or a hazard it creates → fix it here, however much mechanism; nothing later reclassifies it. The supported-cases rule below picks the remedy.
 2. **New mechanism the yardstick never asked for — out of scope.** Remedy adds a mechanism the PR lacks (new persistent store, lifecycle scheme, cross-cutting invariant, retry path, subsystem) → file a follow-up issue, naming any deferred pre-existing hazard plainly.
 3. **Everything else — in scope**, including a pre-existing defect needing no new mechanism.
 
 Remedy size never decides scope, either way. A reviewer's `Recommended Optional` cannot enlarge the PR: same test; file the out-of-scope ones.
+
+**Supported cases** (`pr-review` Judgment owns the definition). For a defect in a case outside them, the best solution is a safe refusal: stop before any change with a clear message, or delete the code that admits the case. Build support only where no refusal keeps money, data, security, and every auto-protective mechanism intact. When a reviewer's remedy adds support for such a case, the verdict is Partial: implement the refusal, and prove that it handles each Must survive case.
 
 **Judgment findings: implement the best solution**; never hand the tradeoff back. Derive the absolute-best solution per CLAUDE.md/AGENTS.md; record the decision, `file:line` reasoning, and rejected alternatives in the disposition. In-scope `Recommended Optional` items: same standard.
 
