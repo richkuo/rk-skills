@@ -52,6 +52,8 @@ Needs Updates
 
 **Verification limitation:** GitHub release-notes body size limit (docs.github.com) unavailable — this route has no network or fetch tool.
 
+**Reviewed commit:** 4f1c2a9d7b3e58604c1d9ea2f7b60835de91ac47
+
 ---
 Reviewed with LLM: Opus 5.6 | high | Harness: Claude Code
 ```
@@ -60,6 +62,8 @@ Reviewed with LLM: Opus 5.6 | high | Harness: Claude Code
 
 ```markdown
 LGTM
+
+**Reviewed commit:** 4f1c2a9d7b3e58604c1d9ea2f7b60835de91ac47
 
 ---
 Reviewed with LLM: Opus 5.6 | high | Harness: Claude Code
