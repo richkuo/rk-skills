@@ -53,7 +53,7 @@ Check the load-bearing `file:line` citations against the baseline that the draft
 
 - The first line is the complexity rationale, and its score matches the title prefix.
 - Problem, Goal, Approach, and Acceptance criteria are all concrete.
-- `## Plain simple English` follows the criteria: 20 words maximum, in ASD-STE100, with no paths or symbols.
+- `## Plain simple English` follows the criteria: 25 words maximum, in ASD-STE100, with no paths or symbols.
 - The title is plain simple English (ASD-STE100), and nothing estimates time or effort.
 
 Fix small inaccuracies yourself, in the scratchpad copy too, and note them. When the draft is structurally wrong (an untraceable central claim, a stale baseline, a thin or incomplete body), file nothing and do NOT re-dispatch: tell the user what is off and let them decide. This rule outranks finishing the run. Never run a second draft for another opinion unless the user asks.
