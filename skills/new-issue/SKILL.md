@@ -66,7 +66,7 @@ Read [github-issue-format](../github-issue-format/SKILL.md): it owns the title, 
 - <observable behavior, with its verify method>
 
 ## Plain simple English
-<One short paragraph under 55 words.>
+<The problem and why it is important, in one short paragraph under 55 words.>
 
 ---
 Created with LLM: <current model> | <effort> | Harness: <harness>
