@@ -13,6 +13,7 @@ description: >-
 - **Length:** at most 80 characters, with the score prefix included. When the title is longer, keep the component and the main effect, and move conditions, causes, and secondary effects to `## Problem`.
 - **Viewpoint:** state the problem that exists now and its effect on the person or system that meets it. For a feature, state what the user cannot do now. Never write the fix as the title, and never write a neutral fact that does not show a problem. For example, replace `validate-issue loads its close-issue procedure on each validation` with `Every validation loads the close-issue rules, even when no issue is closed`.
 - **Existing titles:** apply the length and viewpoint rules to a new title, or when an edit already changes the title text. Never edit an issue only to apply them.
+- **Shell safety:** pass the title to `gh` as data, through the title file of `new-issue` step 6 or as one single-quoted argument. Never type it inside double quotes, where backticks or `$(...)` in it run as code.
 
 ## Milestone
 

@@ -56,7 +56,7 @@ Before filing, spot-check the draft's load-bearing `file:line` citations against
 
 ### 5. File it (main agent)
 
-File per new-issue step 6: `gh issue create --title "[C<score>] <title>" --body-file <body-file>` (with `-R owner/repo` if cross-repo; labels only when the repo visibly uses them and the fit is unambiguous).
+File with the command and label rule of new-issue step 6, which passes the title through a file and always names `REPO`.
 
 Footer: `Created with LLM: <model that served> | <recorded tier> | Harness: <harness> | fable-new-issue`, with the model and tier that step 2 recorded and `<harness>` naming the harness actually running, per `fable-dispatch` section 6. A repo CLAUDE.md footer format overrides.
 
