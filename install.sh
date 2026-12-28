@@ -91,20 +91,20 @@ link_skills() {
   done
 }
 
-retire_renamed_skills() {
+retire_skills() {
   local skills_dir="$1" name target
-  for name in pr-review-format; do
+  for name in pr-review-format expo-app-initialize; do
     if [ -e "$REPO/skills/$name" ]; then continue; fi
     target="$skills_dir/$name"
     if [ -L "$target" ]; then
       rm "$target"
-      echo "removed renamed skill symlink $target"
+      echo "removed retired skill symlink $target"
     elif [ -e "$target" ]; then
       if [ -e "$target.bak" ]; then
-        echo "kept renamed skill $target ($target.bak already exists)"
+        echo "kept retired skill $target ($target.bak already exists)"
       else
         mv "$target" "$target.bak"
-        echo "backed up renamed skill $target -> $target.bak"
+        echo "backed up retired skill $target -> $target.bak"
       fi
     fi
   done
@@ -113,7 +113,7 @@ retire_renamed_skills() {
 refuse_foreign_checkouts
 
 link_skills "$CLAUDE/skills"
-retire_renamed_skills "$CLAUDE/skills"
+retire_skills "$CLAUDE/skills"
 
 for name in sync-docs-runner.md create-release-runner.md; do
   target="$CLAUDE/agents/$name"
@@ -133,7 +133,7 @@ link "commands/commit.md" "$CLAUDE/commands/commit.md"
 
 if [ -d "$CODEX" ]; then
   link_skills "$CODEX/skills"
-  retire_renamed_skills "$CODEX/skills"
+  retire_skills "$CODEX/skills"
   link "AGENTS.md" "$CODEX/AGENTS.md"
 else
   echo "SKIP (no $CODEX): Codex is not set up on this machine"

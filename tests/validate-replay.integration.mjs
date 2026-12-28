@@ -612,7 +612,7 @@ section = 'Claude Code through the model route'
   for (const side of ['old', 'new']) {
     const [sample] = samplesOf(r.report, 'update-no', side)
     check(sample?.status === 'valid' && sample?.verdict?.fields?.decision === 'No', `${side}: the real CLI envelope parses (${failureText(sample)})`)
-    check(sample?.models?.[0]?.model?.startsWith('claude-opus-5-5'), `${side}: the observed model comes from the envelope (${JSON.stringify(sample?.models)})`)
+    check(sample?.models?.[0]?.model?.startsWith('claude-opus-5-6'), `${side}: the observed model comes from the envelope (${JSON.stringify(sample?.models)})`)
   }
   const messages = mock.record.requests.filter((entry) => entry.path === '/v1/messages')
   check(messages.length > 0 && messages.every((entry) => entry.apiKey === CREDENTIAL && entry.authorization === null), `every model request carries the injected key (${messages.length} requests)`)

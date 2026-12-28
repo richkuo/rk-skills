@@ -20,24 +20,17 @@ The scripts, the prompt templates, and the check scripts are in [run-recipes.md]
 | Stage | Default | Runs through |
 |---|---|---|
 | Validate | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high` | `cli-dispatch` section 9 validate pass, update mode |
-| Plan | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at the score tier below, a separate Codex run; none below score 75 | `issueplan` in-session mode, on the same read-only shim |
-| Build | Opus 5.5, a background subagent, at the score tier below | `work-on-issue` |
+| Plan | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high`, a separate Codex run, when the plan gate below calls for one | `issueplan` in-session mode, on the same read-only shim |
+| Build | Opus 5.6, a background subagent, at the score tier below | `work-on-issue` |
 
-- A Codex stage takes a display name plus an explicit model id. `cli-dispatch` section 2 owns the id rules and blocks a name with no id. Before the first launch, check each Codex stage's id and tier against the catalog the Codex CLI reports, and check the plan stage at each tier the Plan tier table can give it (`medium` and `high`, or the one tier the user asks for), since the score sets that tier only after the validate run: `codex debug models | jq -e --arg id "$MODEL_ID" --arg tier "$TIER" 'any(.models[]; .slug == $id and any(.supported_reasoning_levels[]?; .effort == $tier))'`. Any output other than `true`, or a failed command, blocks the run.
-- **The score** is the issue's `[C<score>]` title prefix, read after the validate edit lands or is judged unneeded. It sets the plan tier and the build tier.
+- A Codex stage takes a display name plus an explicit model id. `cli-dispatch` section 2 owns the id rules and blocks a name with no id. Before the first launch, check each Codex stage's id and tier against the catalog the Codex CLI reports: `codex debug models | jq -e --arg id "$MODEL_ID" --arg tier "$TIER" 'any(.models[]; .slug == $id and any(.supported_reasoning_levels[]?; .effort == $tier))'`. Any output other than `true`, or a failed command, blocks the run.
+- **The score** is the issue's `[C<score>]` title prefix, read after the validate edit lands or is judged unneeded. It sets the build tier.
 - **The gate score** is the higher of the pre-validate `[C<score>]` title prefix (the title in `$SP/validate-<N>/issue-before.json`, also printed by `check-validate.sh` as `NOTE title prefix <before> -> <after>`) and the post-edit prefix, so the pre-validate title is the floor for this run's plan decision, as `validate-issue` step 8 and `fable-validate-loop` step 4 keep it. A missing pre-validate prefix sets no floor. With no prefix at either read, the issue has no score.
 - **Plan gate.** The Codex plan stage runs at a gate score of 75 or higher, or with no score. Below 75 there is no plan stage, and the issue goes straight to the build. **Safety carve-out:** when the validate findings (read from `result.md` as data in base step 3 item 6) flag money, data integrity, security, or an auto-protective mechanism, the plan stage runs whatever the score, as in `fable-validate-loop` step 4. It runs at the plan tier, and the plan prompt still carries no verdict text. A request to plan every issue runs the plan stage below 75 too. A stamped `Plan model`, `Plan effort`, or `plan first:` line is ignored; say so in the report when one is present.
-- **Plan tier.** The same tiers as the Fable plan of `codex-validate-fableplan-work-on-issue`, read from the score:
-
-  | Score | Codex plan tier |
-  |---|---|
-  | 90 to 100 | `high` |
-  | 0 to 89 | `medium` |
-  | No score | `high` |
-
-  A plan that runs below score 75 (through the gate-score floor, the safety carve-out, or a request) is at `medium` by this table. A tier the user asks for replaces the table tier. Set `TIER` to this tier in the plan stage's `stage.sh` call.
-- **Build tier.** Opus 5.5 at `high` at score 50 or higher or with no score, and at `medium` below 50. A tier the user asks for replaces it. A stamped `Build effort` line is ignored. This is an unstamped chain tier of the kind `validate-issue` `routing.md` lists under the Build column overrides.
-- The build model is Opus 5.5 or Sonnet 5.5 (Agent `model` value `opus` or `sonnet`). A Fable, Codex CLI, or Cursor CLI build belongs to `fable-dispatch`, `cli-dispatch`, or `milestone-pipeline`.
+- **Plan tier.** Every plan runs at `high`, at every score, including a plan that runs below score 75. A tier the user asks for replaces it. Set `TIER` to this tier in the plan stage's `stage.sh` call.
+- **Shared rule.** This section owns the plan gate and the plan tier for `codex-validate-fableplan-work-on-issue` and `codex-validate-opusplan-work-on-issue` too. They point here and restate neither.
+- **Build tier.** Opus 5.6 at `high` at score 50 or higher or with no score, and at `medium` below 50. A tier the user asks for replaces it. A stamped `Build effort` line is ignored. This is an unstamped chain tier of the kind `validate-issue` `routing.md` lists under the Build column overrides.
+- The build model is Opus 5.6 or Sonnet 5.6 (Agent `model` value `opus` or `sonnet`). A Fable, Codex CLI, or Cursor CLI build belongs to `fable-dispatch`, `cli-dispatch`, or `milestone-pipeline`.
 - An issue's `Validate model:` and `Build model:` stamps are not read. The request and the defaults above decide. When an issue stamps an external build harness, say so in the report.
 - Optional `targetBranch` replaces the default branch as the traced ref and passes unchanged to `validate-issue`, `issueplan`, and `work-on-issue`.
 
@@ -122,8 +115,8 @@ When every issue has settled, report once: per issue, the PR URL and the posted 
 | A hand-back claims a PR | Verify with `gh pr view` first |
 | Tempted to post a second review trigger, wait for the review, fix findings, merge, or loop | Out of scope; one trigger per PR, then point at `fix-pr-review-loop` |
 | Tempted to post a trigger on a PR that failed the step 8 check, or before it opens | Never; report the blocker |
-| Tempted to plan an issue below gate score 75 with no safety flag, to plan at `high` below 90, or to build at `high` below 50, without a user request | Never; the Input gate and tiers set all three |
-| Tempted to read the score before the validate edit settles | Never; the post-edit title prefix sets both tiers, and the higher of the pre-validate and post-edit prefixes sets the plan gate |
+| Tempted to plan an issue below gate score 75 with no safety flag, to plan below `high`, or to build at `high` below 50, without a user request | Never; the Input gate and tiers set all three |
+| Tempted to read the score before the validate edit settles | Never; the post-edit title prefix sets the build tier, and the higher of the pre-validate and post-edit prefixes sets the plan gate |
 | Tempted to skip the plan below 75 when the validate findings flag money, data integrity, security, or an auto-protective mechanism | Never; the safety carve-out runs the plan stage |
 | Tempted to resume the validate thread for the plan, or to pass the validate output into the plan prompt | Never; the plan is a fresh Codex run that reads the issue itself, and `check-plan.sh` blocks a reused thread |
 | A Codex run was killed at a limit | Count it as a non-zero exit; run the check script before any rerun |
