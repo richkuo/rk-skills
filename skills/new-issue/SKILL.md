@@ -33,7 +33,7 @@ Run `git fetch origin "$DEFAULT"` in the clone of `REPO` and trace against `orig
 
 ### 3. Design the approach
 
-- Placement and ownership, for anything beyond a localized bug fix: name the owning layer or component, so that the design passes the `validate-issue` architecture pass. Read the Architecture and Failure policy sections of [design-review.md](../validate-issue/design-review.md) when the design adds a subsystem, shared state, a fetch, or a process, or is a cross-cutting refactor, a deduplication, a single source of truth, or a coordination of several consumers. State the failure policy that they require, and for shared state answer each row of the Ownership checklist in the issue.
+- Placement and ownership, for anything beyond a localized bug fix: name the owning layer or component, so that the design passes the `validate-issue` architecture pass. Read the Architecture and Failure policy sections of [design-review.md](../validate-issue/design-review.md) when the design adds a subsystem, shared state, a fetch, or a process, or is a cross-cutting refactor, a deduplication, a single source of truth, or a coordination of several consumers, or rests on an infrastructure analogy. State the failure policy that they require, and for shared state answer each row of the Ownership checklist in the issue.
 - Touch-set: grep the affected symbols and name every site that must change (read, write, default, validate, serialize).
 - Conventions: follow the repo's `CLAUDE.md`, guardrails, and documented invariants; prefer existing helpers over new infrastructure.
 - Acceptance criteria: observable behavior and parity surfaces, each with a concrete verify method (a command, a UI state, or a check the repo documents).

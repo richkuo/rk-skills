@@ -12,8 +12,14 @@ description: >-
 
 - **Length:** at most 80 characters, with the score prefix included. When the title is longer, keep the component and the main effect, and move conditions, causes, and secondary effects to `## Problem`.
 - **Viewpoint:** state the problem that exists now and its effect on the person or system that meets it. For a feature, state what the user cannot do now. Never write the fix as the title, and never write a neutral fact that does not show a problem. For example, replace `validate-issue loads its close-issue procedure on each validation` with `Every validation loads the close-issue rules, even when no issue is closed`.
-- **Existing titles:** apply the length and viewpoint rules to a new title, or when an edit already changes the title text. Never edit an issue only to apply them.
-- **Shell safety:** pass the title to `gh` as data, through the title file of `new-issue` step 6 or as one single-quoted argument with each `'` in it written as `'\''`. An unescaped `'` ends the quotes, and double quotes expand their content: in both cases backticks or `$(...)` in the title run as code.
+- **Existing titles:** apply the length and viewpoint rules to a new title, or when an edit already changes the title text. Never edit an issue only to apply them. A restamp of the `[C<score>]` prefix alone is no change to the title text: it leaves the rest of the title as written.
+
+## Shell safety
+
+Every title, body, and comment reaches `gh` as data, on every path that creates, edits, or comments on an issue. Inside double quotes or an unquoted here-document, the shell runs backticks and `$(...)` in the text as code.
+
+- **Title:** pass it through the title file of `new-issue` step 6, or as one single-quoted argument with each `'` in it written as `'\''`. An unescaped `'` ends the quotes, and the text after it can run as code.
+- **Body and comment:** write the complete text with the file-writing tool to a new file outside the repository, and pass it with `--body-file`. In a sandbox that blocks every file write, use the `--body-file -` pipe form of `validate-issue` [issue-editing.md](../validate-issue/issue-editing.md#edit-the-body).
 
 ## Milestone
 
