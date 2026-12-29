@@ -16,9 +16,10 @@ description: >-
 
 ## Shell safety
 
-Every title, body, and comment reaches `gh` as data, on every path that creates, edits, or comments on an issue. Inside double quotes or an unquoted here-document, the shell runs backticks and `$(...)` in the text as code.
+Every title, body, comment, and search keyword string reaches `gh` as data, on every path that searches, creates, edits, or comments on an issue. Inside double quotes or an unquoted here-document, the shell runs backticks and `$(...)` in the text as code.
 
 - **Title:** pass it through the title file of `new-issue` step 6, or as one single-quoted argument with each `'` in it written as `'\''`. An unescaped `'` ends the quotes, and the text after it can run as code.
+- **Search keywords:** pass them as one single-quoted argument with the same escape, as in `--search '<keywords>'`. Any other argument that repeats issue, review, or conversation text, such as a `git grep` pattern, takes the same form.
 - **Body and comment:** write the complete text with the file-writing tool to a new file outside the repository, and pass it with `--body-file`. In a sandbox that blocks every file write, use the `--body-file -` pipe form of `validate-issue` [issue-editing.md](../validate-issue/issue-editing.md#edit-the-body).
 
 ## Milestone
