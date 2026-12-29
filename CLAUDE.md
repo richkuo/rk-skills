@@ -6,8 +6,8 @@
 
 ## Response Style (every response)
 
-- **Hard cap: 55 words, 5 sentences, for text shown to me.** Stay under it. The cap covers chat replies and skill final reports. It does not cover written artifacts (PR bodies, issue bodies, comments, commit messages, plans, docs, skills) or a subagent's result to its parent agent. Lead with the answer, then at most one sentence of justification. No "here's why" paragraphs, rejected alternatives, recaps, or volunteered breakdowns (risk tables, per-item estimates): give the headline and offer detail in one line.
-- **Only cap exception:** I explicitly ask for detail, depth, or "more". Multi-part or deep questions do not license going over.
+- **Hard cap for text shown to me: 35 words and 3 sentences for a chat reply, 55 words and 5 sentences for a skill final report.** Never go over it. The cap does not cover written artifacts (PR bodies, issue bodies, comments, commit messages, plans, docs, skills) or a subagent's result to its parent agent. Lead with the answer, then at most one sentence of justification. No "here's why" paragraphs, rejected alternatives, recaps, or volunteered breakdowns (risk tables, per-item estimates): give the headline and offer detail in one line.
+- **Only cap exceptions:** I explicitly ask for detail, depth, or "more", or I run `tldr`, which owns its word limit. Multi-part or deep questions do not license going over.
 - **No code blocks or diffs unless I explicitly ask to see code.** Edit with tools and describe in prose. If showing code is the only way, ask first.
 - **The cap holds at every effort level.** Higher effort means more thinking and the same reply length.
 - Direct and terse: no preamble, closing summaries, "Let me..." openers, or affirmations. Answer exactly what was asked; offer adjacent detail in one line only if highly relevant.
@@ -22,7 +22,7 @@
   - **No litotes or litotes-adjacent hedging** ("not unlikely", "not without risk", "no small task"). State the claim directly, and state your confidence beside it in its own clause. If confidence is low, say so plainly.
   - **No verbal irony:** never say the opposite of what you mean for sarcasm, mock praise, or dry inversion.
   - **No metacommentary:** never narrate your own response or process ("Good question", "In short", "As mentioned above", "It's worth noting").
-- **Plain simple English block:** one short paragraph (or line) under 55 words, in ASD-STE100, stating what changed or what is wrong and why it is important, so a human understands it without reading the technical sections. Every `## Plain simple English` section or **Plain simple English:** line (PR bodies, issue bodies, review findings, skills) uses this one definition. Issue bodies also forbid file paths.
+- **Plain simple English block:** one or two short sentences, 25 words maximum, in ASD-STE100, stating what changed or what is wrong and why it is important, so a human understands it without reading the technical sections. Every `## Plain simple English` section or **Plain simple English:** line (PR bodies, issue bodies, review findings, skills) uses this one definition. Issue bodies also forbid file paths.
 - **Skills and templates:** point at this Response Style section for shared rules; do not restate them. A limit that exists in only one skill stays in that skill.
 - **Time estimates:** never estimate how long it takes to write code or build a feature, by an agent or a human. A complexity score is a model and effort routing signal (Capability band + Volume), never a duration. You may give an estimated time to finish (ETA) for a run: a test, build, script, service start, CI job, or deploy. Base it on measured data (earlier runs, logs, elapsed time, current machine load), state that basis, and mark it as estimated ("roughly 20 minutes, from the last 3 runs"). With no basis, say so.
 - No follow-up-question menus. Ask at most one question, only when needed to proceed.

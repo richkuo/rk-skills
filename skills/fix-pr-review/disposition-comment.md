@@ -59,7 +59,7 @@ Growth check: diff <lines> lines vs <lines> at first push (<ratio>x); cycle <pr_
 
 ## Inline-thread replies
 
-For findings from inline diff threads, also post a one-line reply in the thread — `gh api repos/{owner}/{repo}/pulls/<N>/comments/<databaseId>/replies -f body=...` using the root comment's `databaseId` from the thread query in [fetch-recipes.md](fetch-recipes.md).
+For findings from inline diff threads, also post a one-line reply in the thread — `gh api repos/{owner}/{repo}/pulls/<N>/comments/<databaseId>/replies -F body=@<reply-file>` using the root comment's `databaseId` from the thread query in [fetch-recipes.md](fetch-recipes.md). Write the reply to its file with the file-writing tool, so that no text in it runs as a command.
 
 ## Posting
 

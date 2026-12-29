@@ -28,27 +28,27 @@ Needs Updates
 **Reachability:** Any release cut when more than 30 pull requests merged after the previous tag; the 30-item window then drops entries inside the release range.
 **Invariant:** An enumeration step must return the whole set a later step declares mandatory, and must fail loudly when it cannot.
 **Must survive:** more than 100 PRs merged after the previous tag; exactly 30, where the truncation is invisible; a first release with no previous tag.
-**Plain simple English:** Step 1 collects only the 30 newest merged pull requests. Step 3 says the notes must show every pull request merged after the last release. If more landed, the notes lose entries and no message tells the operator. Make step 1 read the full range.
+**Plain simple English:** The release notes can lose entries, because step 1 reads only the 30 newest pull requests. Read the full range.
 
 ### Requires Human Review
 
 1. **Step 3 publishes a public release and moves the `latest` pointer with no maintainer confirmation.**
 `skills/release-notes/SKILL.md:22` runs `gh release create --latest` with no draft state and no confirmation gate. Whether an agent may publish unattended is a release policy this repo has not recorded, so you must decide it.
 **Recommended proposed solution:** Create a draft release, stop, and report the link. Add publishing as a separate step a person starts.
-**Plain simple English:** When the notes are ready, must the agent: **A)** publish the release immediately and mark it as the latest one, or **B)** save a draft and wait for a person to publish it?
+**Plain simple English:** When the notes are ready, must the agent **A)** publish the release now, or **B)** save a draft for approval?
 
 ### Recommended Optional
 
 1. **Step 2 gives no rule for a title with no listed Conventional Commit type, so a common input has undefined behavior.**
 `skills/release-notes/SKILL.md:16` names `feat`, `fix`, and `chore`. A title such as `Bump the lockfile` matches none, and the file never says whether it gets an `Other` group, is dropped, or stops the run. Two runs over the same PRs can produce different notes.
 **Invariant:** Every input class an instruction accepts has exactly one defined output.
-**Plain simple English:** Step 2 sorts pull request titles into three groups. It does not say what to do with a title that fits none of them. Name the group that takes all other titles.
+**Plain simple English:** Step 2 does not say where a title that fits none of its three groups goes. Name a default group.
 
 ### Create Follow-up Issue
 
 1. **This skill round-trips the tag it reads, while `skills/create-release/SKILL.md` builds tags from `package.json`, so the two disagree once both run in one repo.**
 Line 10 reads `tagName` and line 22 passes it back unchanged, which is self-consistent inside this PR. Reconciling the two skills needs one shared tag rule and a decision about tags already published, so it is its own design decision outside this diff.
-**Plain simple English:** Two skills in this repo make release tag names in different ways. This pull request works correctly on its own. Agree one rule for tag names in a separate change.
+**Plain simple English:** Two skills make release tag names in different ways. Agree one rule in a separate change.
 
 **Verification limitation:** GitHub release-notes body size limit (docs.github.com) unavailable — this route has no network or fetch tool.
 
