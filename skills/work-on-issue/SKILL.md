@@ -78,13 +78,13 @@ Run the project's build, tests, linters, and the step 2 acceptance checks. Close
 
 ### 5. Commit and push
 
-Commit per the repository's title convention, referencing the issue, ending with the LLM Attribution Footer (`Created`; `<harness>`: `Claude Code` interactively, the GitHub Action identifier in CI). `git push -u origin <branch>`; `git ls-remote origin refs/heads/<branch>` must equal local `HEAD`. Never force-push to repair a mismatch; inspect remote state before retrying an uncertain push.
+Commit per the repository's title convention, referencing the issue, ending with the LLM Attribution Footer (`Created`; `<harness>`: `Claude Code` interactively, the GitHub Action identifier in CI). Write the message with the file-writing tool to a new file outside the repository and pass it with `git commit -F <file>`: a message typed into a command can run its own backticks or `$(...)` as code. `git push -u origin <branch>`; `git ls-remote origin refs/heads/<branch>` must equal local `HEAD`. Never force-push to repair a mismatch; inspect remote state before retrying an uncertain push.
 
 ### 6. Open the PR
 
 Re-run the step 0 gates, re-check `origin/<target>`, and with `baseRefs` recheck the pins per dependency-base.md; a changed gate preserves the branch and reports. `--base` is the recorded target. Read `gh pr list --head <branch> --state all` with `isCrossRepository` in its `--json` fields, and drop every PR where it is true (`--head` matches the name alone, in any repository). Update an open PR on this branch. A merged PR whose merge commit contains `HEAD` means the work landed: stop and report. Else create a new PR; never reopen one. After an uncertain create, search the exact head/base pair before retrying.
 
-Title: the repository's PR-title convention, with `, plan` only if an adopted plan, or a plan produced this session, drove the build, whichever model wrote it.
+Title: the repository's PR-title convention, with `, plan` only if an adopted plan, or a plan produced this session, drove the build, whichever model wrote it. Pass it as one single-quoted argument with each `'` in it written as `'\''`, on create and on edit.
 
 Body, passed via `--body-file`:
 - `Closes #<N>`, then `## Summary` and verification first, naming checks left to CI.

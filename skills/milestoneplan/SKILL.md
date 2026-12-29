@@ -9,7 +9,7 @@ Show a milestone's execution plan as one table. **This skill never writes**: no 
 
 ## Input
 
-A milestone title (`v1`, `v1-Desktop-core-call-loop`), matched loosely on prefix, and an optional skip list: issue numbers the user plans to pass to `milestone-workflow` as `skipValidate` (or "all"). Existing titles with spaces still match; quote them in every `gh` call and in any `milestone:` filter link, and when you name a milestone filter to the user, quote a title that has spaces. With no input, or when two titles match, list the open milestones with open/closed counts and ask which.
+A milestone title (`v1`, `v1-Desktop-core-call-loop`), matched loosely on prefix, and an optional skip list: issue numbers the user plans to pass to `milestone-workflow` as `skipValidate` (or "all"). Existing titles with spaces still match; single-quote them in every `gh` call, with each `'` written as `'\''`, and quote them in any `milestone:` filter link, and when you name a milestone filter to the user, quote a title that has spaces. With no input, or when two titles match, list the open milestones with open/closed counts and ask which.
 
 ## Steps
 
@@ -17,7 +17,7 @@ A milestone title (`v1`, `v1-Desktop-core-call-loop`), matched loosely on prefix
 
 ```
 gh api "repos/{owner}/{repo}/milestones?state=all&per_page=100" --paginate --jq '.[] | "\(.title) [\(.state)] — open:\(.open_issues) closed:\(.closed_issues)"'
-gh issue list --milestone "<title>" --state all --limit 500 --json number,title,state,body
+gh issue list --milestone '<title>' --state all --limit 500 --json number,title,state,body
 ```
 
 `state=all` and `--paginate` with `per_page=100` are required. If the issue count equals `--limit`, re-fetch at a higher limit until a fetch returns strictly below its own limit. Strip `\r` from bodies, then parse the `[C<score>]` title prefix and the `## Execution` block: `Depends on`, `Runs after`, build model, effort, `plan first:` (also read the legacy `fableplan first:`), `PR review:`, and the optional `Validate model:`, `Validate effort:`, `Plan model:`, and `Plan effort:` lines.
