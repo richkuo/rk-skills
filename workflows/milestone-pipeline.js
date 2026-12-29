@@ -2034,7 +2034,7 @@ async function executeTrack(trackIndex) {
         delete ex.first_review_model
         delete ex.first_review_effort
       } else {
-        log(`#${issue}: keeping the stamped first review ${stampedName} — the rescored review band ${rescoredBand.name} does not outrank it, and a rescore never lowers review routing`)
+        log(`#${issue}: keeping the stamped first review ${REVIEW_MODE === 'github' ? firstReviewTrigger(ex) : stampedName} — the rescored review band ${rescoredBand.name} does not outrank it, and a rescore never lowers review routing`)
       }
     }
     if (validation.verdict !== 'INVALID' && Number.isNaN(Date.parse(String(validation.issue_updated_at || '')))) {
