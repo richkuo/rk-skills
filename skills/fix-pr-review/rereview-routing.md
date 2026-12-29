@@ -30,7 +30,7 @@ The **EARLIEST** `@<bot> … review` trigger comment on the PR (a body that is o
 | `@claude opus review effort:high` | `@claude review` |
 | `@claude review` or `@claude sonnet review` | same trigger |
 
-A heavy trigger with another effort suffix takes the same row. Neither heavy trigger is ever repeated on a blocking re-review, whether the owner table or a stamped `PR review:` line selected it. The ladder **never steps down to sonnet**. A stamped `haiku` posts `@claude sonnet review`.
+A heavy trigger with another effort suffix, or with none, takes the same row. Neither heavy trigger is ever repeated on a blocking re-review, whether the owner table or a stamped `PR review:` line selected it. The ladder **never steps down to sonnet**. A stamped `haiku` posts `@claude sonnet review`.
 
 ### Codex cycles
 
