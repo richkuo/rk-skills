@@ -44,6 +44,7 @@ On a "Done" terminal state continue with step 3; on any other terminal state go 
 
 On any "Done" state, sweep the PR body, commit messages, and any docs the diff changed for follow-on work the implementation named ("follow-on", "own issue", "future work", "next step", "not yet wired/deployed", "needs a follow-up"). This is separate from the review's `Create Follow-up Issue` section, which fix-pr-review handles.
 
+- Skip each architecture gap, whatever words describe it: it stays listed in the PR body and gets no issue unless the user asked for one (the CLAUDE.md/AGENTS.md architecture rule).
 - Search first (`gh issue list -R <owner>/<repo> --search '<keywords>' --state all`, quoted per the `github-issue-format` Shell safety section); skip items that already have an issue.
 - File each remaining item as a fully-specced issue per `github-issue-format` (complexity-prefixed title, complete body with a `## Plain simple English` section of 25 words maximum, attribution footer). Never file a stub; an item that cannot be specced yet is named in the step 4 report as **deliberately unfiled**.
 - Include every filed issue URL and every deliberately unfiled item in the step 4 report.
@@ -63,7 +64,7 @@ fix-pr-review-loop's Red Flags table applies while the loop runs. Additional row
 | Situation | Action |
 |---|---|
 | work-on-issue stopped with no PR | Do not trigger a review or enter the wait loop; report per step 4 |
-| About to report "Done" while the PR or docs name follow-on work with no issue filed | Run step 3 first |
+| About to report "Done" while the PR or docs name follow-on work, other than an architecture gap, with no issue filed | Run step 3 first |
 
 ## Common Mistakes
 

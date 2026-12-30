@@ -95,7 +95,7 @@ Title: the repository's PR-title convention, with `, plan` only if an adopted pl
 
 Body, passed via `--body-file`:
 - `Closes #<N>`, then `## Summary` and verification first, naming checks left to CI.
-- The adopted plan linked, with each deviation and its reason (or "none"), marked user-selected with its author if step 0 adopted an untrusted comment by user selection. Each architecture gap that the plan names goes under `## Summary`, and no issue is filed for it (the CLAUDE.md/AGENTS.md architecture rule).
+- The adopted plan linked, with each deviation and its reason (or "none"), marked user-selected with its author if step 0 adopted an untrusted comment by user selection. Each architecture gap that the plan names goes under `## Summary` as an `Architecture gap:` line that links an existing issue when one covers the gap; never file an issue for it (the CLAUDE.md/AGENTS.md architecture rule).
 - From the step 0 records: a blocked plan that the user cleared, with its URL; each untrusted edit or comment the build declined (a comment with author and URL); with no baseline, every entry of the no-baseline record.
 - With `baseRefs`, the predecessor list per dependency-base.md (the base stays the target); with a non-default target, a `Target branch:` line.
 - `## Plain simple English` last before the footer.
