@@ -79,9 +79,9 @@ Run the project's build and linters, the tests in the local test scope below, an
 **Local test scope (owned here; every skill that runs a project's tests uses it).**
 
 - **Run locally only the tests that the change affects**: each test file the diff adds or edits, and each existing test that exercises changed code, directly or through its callers. Trace the callers and the shared data they use; a match on the file name alone can miss a test.
-- **GitHub runs the full suite.** Read the repository's workflows once and confirm that a check on pull requests runs it. Name the tests that ran locally in the PR body, and list the full suite as a check left to CI.
-- **Run in full locally** each suite that no pull request check runs and that the change can affect. With no such check in the repository at all, run the full suite. An explicit user request for a full run also applies.
-- **Never merge, and never call the full suite passed, before its GitHub check passes on the current head.** A failure there that this change caused is a regression to fix, wherever the test lives.
+- **GitHub runs the full suite.** Before you rely on that, read the workflows and confirm that a check which runs the full suite starts for this PR: its triggers match the PR's base branch and changed paths. Name the tests that ran locally in the PR body, and list the full suite as a check left to CI.
+- **Run in full locally** each suite that no check runs for this PR and that the change can affect. With no such check at all, run the full suite. An explicit user request for a full run also applies.
+- **Never merge before the full suite passes on the current head, on GitHub or locally.** Judge it from the checks on that head: a missing or skipped check proves nothing, so run the full suite locally at that head. A failure that this change caused is a regression to fix, wherever the test lives.
 
 ### 5. Commit and push
 
@@ -100,7 +100,7 @@ Body, passed via `--body-file`:
 - With `baseRefs`, the predecessor list per dependency-base.md (the base stays the target); with a non-default target, a `Target branch:` line.
 - `## Plain simple English` last before the footer.
 
-Read back `gh pr view <url> --json state,headRefName,headRefOid,baseRefName,body`: success only if the PR is open on the recorded base with the verified local commit as head.
+Read back `gh pr view <url> --json state,headRefName,headRefOid,baseRefName,body`: success only if the PR is open on the recorded base with the verified local commit as head. Then confirm with `gh pr checks` that the full-suite check that step 4 relies on appears on that head; when it does not appear within a few minutes, or is skipped, run the full suite locally and update the PR body.
 
 ### 7. Report to the user
 

@@ -76,7 +76,12 @@ Recompute both counts per Round counts (the ended round counts once; a verificat
 3. **Diverging, stop.** `pr_cycle_count >= 4`, `Needs Updates`, and every blocking finding sits in code an earlier cycle of this loop added: step 5, **Diverging** row. Such code is a line whose `git blame` at the PR head names a commit that is an ancestor of neither `<first-push-sha>` nor `origin/<baseRefName>`; a line a step 7 base merge brought in is base-branch work and never counts. An unattributable blocking finding (no `file:line`, or a path or line the head no longer has) defeats this rule.
 4. **Otherwise, keep going.** Every other state, including `Needs Updates` at any count without rule 3, and trusted feedback with no bot verdict yet: step 4.
 
-**Checks before a Done stop.** The local runs cover affected tests only (`work-on-issue` step 4), so rules 1 and 2 stop only after the head's checks finish. Wait with `gh pr checks <N> --watch` in the background, capped at roughly 30 minutes. A failed check that this PR caused (`fix-pr-review` step 2): step 4. A failure with another cause, or a check still pending at the cap: step 5, and name it as outstanding. A repository with no checks: step 5.
+**Checks before every Done report** (rules 1 and 2, and each clean pass that step 4 routes to step 5). The local runs cover affected tests only (`work-on-issue` step 4), so the full suite must finish first. Wait with `gh pr checks <N> --watch` in the background, capped at roughly 30 minutes. Then, in order:
+
+- A failed check that this PR caused (`fix-pr-review` step 2): step 4.
+- No check on this head ran the full suite (no checks, or its job is missing or skipped): run the full suite locally at this head. A failure that this PR caused: step 4.
+- A failed check with another cause, a check still pending at the cap, or a full suite that could not run: step 5, **Done, checks outstanding**.
+- Otherwise: step 5 on the row of the rule that stopped the loop.
 
 ### 4. Resolve the review and loop
 
@@ -101,6 +106,7 @@ Report the terminal state; never claim blanket success. Always give the PR URL, 
 |---|---|
 | Clean `LGTM`, no findings, at or before `review_count` 5 | **Done.** Approved, nothing outstanding. Name each unverified source from `**Verification limitation:**` lines; they are not outstanding work. |
 | `review_count > 5` and an `LGTM` with non-blocking items ended the loop | **Done, with leftovers.** Approved; list the unaddressed optional/follow-up items and any unverified sources. |
+| Either state above, but step 3 left a check outstanding | **Done, checks outstanding.** Approved; name each failed, pending, or missing check and its cause, plus the items that the row above lists. Never merge on this state. |
 | Rule 3 fired | **Diverging, escalate the scope call.** Report `pr_cycle_count`, base-excluded growth per fix-pr-review step 4's growth check, and per cycle the finding fixed and the finding that fix produced. Name mechanisms the PR grew that its scope yardstick (the linked issue(s), else the PR body) never asked for. Recommend one: revert to the last cycle whose findings were all in the original work and file the rest, or narrow the PR to the yardstick and file the remainder. Start no other cycle. |
 | fix-pr-review stopped before commit on an ungrounded failing test | **Blocked on a test.** Give the test's `file:line`, what it asserts, and the conflict; no push or re-review happened; the maintainer decides. |
 | Any other fix-pr-review stop with no trigger (step 4) | **Fixer stopped, escalate.** Relay its stop reason, the blocking work left, and any work left uncommitted, unpushed, or unposted; no re-review happened; the maintainer decides. |
