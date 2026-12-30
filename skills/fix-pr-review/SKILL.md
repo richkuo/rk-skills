@@ -58,7 +58,7 @@ Apply [red-flags-and-mistakes.md](red-flags-and-mistakes.md), including the **sa
 
 Remedy size never decides scope, either way. A reviewer's `Recommended Optional` cannot enlarge the PR: same test; file the out-of-scope ones.
 
-**Supported cases** (`pr-review` Judgment owns the definition). For a defect in a case outside them, the best solution is a safe refusal: stop before any change with a clear message, or delete the code that admits the case. Build support only where no refusal keeps money, data, security, and every auto-protective mechanism intact. When a reviewer's remedy adds support for such a case, the verdict is Partial: implement the refusal, and prove that it handles each Must survive case.
+**Supported cases** (`pr-review` Judgment owns the definition). For a defect in a case outside them, the best solution is a safe refusal: stop before any change with a clear message, or delete the code that admits the case. Build support only where no refusal keeps money, data, security, and every auto-protective mechanism intact. When a reviewer's remedy adds support for such a case, check for a safe refusal yourself. One exists: the verdict is Partial, so implement the refusal, prove that it handles each Must survive case, and record why the refusal is safe. None exists: the verdict is Confirmed, so build the smallest full fix.
 
 **Judgment findings: implement the best solution**; never hand the tradeoff back. Derive the absolute-best solution per CLAUDE.md/AGENTS.md; record the decision, `file:line` reasoning, and rejected alternatives in the disposition. In-scope `Recommended Optional` items: same standard.
 
