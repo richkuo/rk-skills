@@ -32,7 +32,7 @@ LGTM with non-blocking items: continue. **Bare `LGTM`**, or no trusted feedback 
 
 ### 2. Fetch failing CI checks
 
-One `gh pr checks` snapshot; never wait or poll. Buckets, failing detail, cancel attribution: [fetch-recipes.md](fetch-recipes.md). Each `fail`-bucket check is one finding: **CI Failure — `<check name>`**.
+One `gh pr checks` snapshot; never wait or poll. Buckets, failing detail, cancel attribution: [fetch-recipes.md](fetch-recipes.md). Each `fail`-bucket check is one finding: **CI Failure — `<check name>`**. A full suite that this session ran locally at the current head because no GitHub check ran it (`work-on-issue` step 4) is read the same way: each failed suite is one finding, **CI Failure — local `<suite>`**, with the failing test and its output line, and step 1's bare-`LGTM` stop does not apply while this PR caused one.
 
 ### 3. Extract findings
 
