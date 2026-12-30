@@ -241,12 +241,13 @@ jobs:
             gh pr view "$PR_NUMBER" --repo "$REPO" --json title,body --jq '{kind: "pull-request", title: .title, body: .body} | @json' || return 1
             ISSUE_URLS=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json closingIssuesReferences --jq '.closingIssuesReferences[].url') || return 1
             for ISSUE_URL in $ISSUE_URLS; do
+              case "$ISSUE_URL" in "$GITHUB_SERVER_URL/$REPO/issues/"*) ;; *) return 1 ;; esac
               gh issue view "$ISSUE_URL" --json url,title,body,comments \
                 --jq '.url as $issue | ({kind: "issue", issue: $issue, title: .title, body: .body}, (.comments[] | {kind: "issue-comment", issue: $issue, author: .author.login, association: .authorAssociation, at: .createdAt, body: .body})) | @json' || return 1
             done
           }
           if ! stage_issues > "$ISSUES_FILE"; then
-            printf '%s\n' "# Closing issues unavailable: a gh read failed" > "$ISSUES_FILE"
+            printf '%s\n' "# Closing issues unavailable: a gh read failed, or an issue is in another repository" > "$ISSUES_FILE"
           fi
           GIT_AUTH="credential.${GITHUB_SERVER_URL}.helper=!f() { test \"\$1\" = get || return 0; echo username=x-access-token; echo \"password=\$GH_TOKEN\"; }; f"
           git -c credential.helper= -c "$GIT_AUTH" fetch --quiet origin "+refs/pull/${PR_NUMBER}/head:refs/rk-codex/pr-head"
