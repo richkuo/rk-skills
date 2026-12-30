@@ -26,9 +26,9 @@ The review boundary at score 39 is an owner decision and is independent of the b
 | Score | First review | Claude | Codex |
 |---|---|---|---|
 | 0–38 | Sonnet 5.6 · high | `@claude sonnet review` | `@codex luna review` |
-| 39–99, or no score | Opus 5.6 · high | `@claude review` | `@codex review` |
+| 39–99, or no score | Opus 5.5 · high | `@claude review` | `@codex review` |
 
-Bare `@claude review` is the standard review: Opus 5.6 at high, same as `@claude opus review effort:high`. A Fable first review runs only on a stamped `PR review:` line. Blocking re-reviews key to the reviewer that actually ran cycle 1: a heavier one steps down to `@claude review` on the first blocking re-review and stays there (`skills/fix-pr-review/rereview-routing.md`).
+Bare `@claude review` is the standard review: Opus 5.5 at high. `@claude opus review effort:high` runs Opus 5.6. A `PR review:` stamp of `opus` with no tier posts the bare trigger, so it runs Opus 5.5; a stamp of `opus` or of the bare trigger with an `effort:<tier>` posts `@claude opus review effort:<tier>`, so it runs Opus 5.6. A milestone pipeline review in subagent mode posts no trigger and runs the 39–99 row on Opus 5.6. A Fable first review runs only on a stamped `PR review:` line. Blocking re-reviews key to the reviewer that actually ran cycle 1: a heavier one steps down to `@claude review` on the first blocking re-review and stays there (`skills/fix-pr-review/rereview-routing.md`).
 
 ## Routing rules
 

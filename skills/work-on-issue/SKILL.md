@@ -66,34 +66,41 @@ Trace the affected paths; map each acceptance criterion, negative ones too, to a
 
 ### 3. Implement the fix
 
-Build the best solution per the repository's engineering rules: conventions, invariants, an issue-scoped diff, and docs the change makes stale. Support the ordinary path, each case the issue body names, and each case that works today; a plan comment adds no case. Give any other case a safe refusal (stop before any change with a clear message), unless a refusal would put money, data, security, or an auto-protective mechanism at risk.
+Build the best solution per the repository's engineering rules: conventions, invariants, an issue-scoped diff, and docs the change makes stale. Support the ordinary path, each case that works today, and each case that the issue asks for in its body or in a trusted author's comment that is not a plan. Give any other case a safe refusal (stop before any change with a clear message), unless a refusal would put money, data, security, or an auto-protective mechanism at risk.
 
 **New tests.** Never add, plan, request, recommend, or require new unit tests, including new cases in existing files, optional work, and follow-up issues, and never flag missing unit coverage. Classify each case by what it verifies, regardless of its name or file. A unit test checks one component in isolation; calling a helper alone or through a test wrapper is a unit test. A new test must verify integration across a real interface between distinct production components, with an assertion that depends on both sides working together, such as a handler storing a record in a real database, or a receipt module passing a negative refund to the real currency formatter and displaying the signed result. Integration tests may stub external third-party services. Never call live services that can cause charges, send messages, or produce other side effects.
 
-**Existing tests.** Run them normally, including unit tests and mixed suites, on routes that execute tests; they can provide proof. If a failure exposes a regression, keep the test and fix the code. Never delete, skip, or weaken a test to hide a bug. Update a test when its expectation is wrong or outdated: every edit to an existing automated test, unit tests included, follows `fix-pr-review` step 6 (Outdated, Wrong, or Obsolete, each with a checkable ground, disclosed in the commit and PR body). If the correct change still cannot pass an ungrounded test, stop before step 5 and report it (step 7).
+**Existing tests.** Run them normally, including unit tests and mixed suites, on routes that execute tests; they can provide proof. If a failure exposes a regression, keep the test and fix the code. Never delete, skip, or weaken a test to hide a bug. Update a test when its expectation is wrong or outdated: every edit to an existing automated test, unit tests included, follows `fix-pr-review` step 6 (Outdated, Wrong, or Obsolete, each on a checkable ground). If the correct change still cannot pass an ungrounded test, stop before step 5 and report it (step 7).
 
 ### 4. Verify before claiming anything
 
-Run the project's build, tests, linters, and the step 2 acceptance checks. Close every plan item with evidence or a deviation. Failures this change caused block the PR until fixed; check an alleged pre-existing failure against the unchanged base first. Unavailable checks and verified pre-existing failures do not block. The PR body names each outstanding check, why it did not pass or run, and checks deferred to continuous integration (CI); required release checks stay outstanding until verified. Rerun affected checks after later edits.
+Run the project's build and linters, the tests in the local test scope below, and the step 2 acceptance checks. Close every plan item with evidence or a deviation. Failures this change caused block the PR until fixed; check an alleged pre-existing failure against the unchanged base first. Unavailable checks and verified pre-existing failures do not block. The PR body names each outstanding check, why it did not pass or run, and checks deferred to continuous integration (CI); required release checks stay outstanding until verified. Rerun affected checks after later edits.
+
+**Local test scope (owned here; every skill that runs a project's tests uses it).**
+
+- **Run locally only the tests that the change affects**: each test file the diff adds or edits, and each existing test that exercises changed code, directly or through its callers. Trace the callers and the shared data they use; a match on the file name alone can miss a test.
+- **GitHub runs the full suite.** Before you rely on that, read the workflows and confirm that a check which runs the full suite starts for this PR: its triggers match the PR's base branch and changed paths. Name the tests that ran locally in the PR body, and list the full suite as a check left to CI.
+- **Run in full locally** each suite that no check runs for this PR and that the change can affect. With no such check at all, run the full suite. An explicit user request for a full run also applies.
+- **Never merge before the full suite passes on the current head, on GitHub or locally.** Judge it from the checks on that head: a missing or skipped check proves nothing, so run the full suite locally at that head. A failure that this change caused is a regression to fix, wherever the test lives.
 
 ### 5. Commit and push
 
-Commit per the repository's title convention, referencing the issue, ending with the LLM Attribution Footer (`Created`; `<harness>`: `Claude Code` interactively, the GitHub Action identifier in CI). `git push -u origin <branch>`; `git ls-remote origin refs/heads/<branch>` must equal local `HEAD`. Never force-push to repair a mismatch; inspect remote state before retrying an uncertain push.
+Commit per the repository's title convention, referencing the issue, ending with the LLM Attribution Footer (`Created`; `<harness>`: `Claude Code` interactively, the GitHub Action identifier in CI). Write the message with the file-writing tool to a new file outside the repository and pass it with `git commit -F <file>`: a message typed into a command can run its own backticks or `$(...)` as code. `git push -u origin <branch>`; `git ls-remote origin refs/heads/<branch>` must equal local `HEAD`. Never force-push to repair a mismatch; inspect remote state before retrying an uncertain push.
 
 ### 6. Open the PR
 
 Re-run the step 0 gates, re-check `origin/<target>`, and with `baseRefs` recheck the pins per dependency-base.md; a changed gate preserves the branch and reports. `--base` is the recorded target. Read `gh pr list --head <branch> --state all` with `isCrossRepository` in its `--json` fields, and drop every PR where it is true (`--head` matches the name alone, in any repository). Update an open PR on this branch. A merged PR whose merge commit contains `HEAD` means the work landed: stop and report. Else create a new PR; never reopen one. After an uncertain create, search the exact head/base pair before retrying.
 
-Title: the repository's PR-title convention, with `, plan` only if an adopted plan, or a plan produced this session, drove the build, whichever model wrote it.
+Title: the repository's PR-title convention, with `, plan` only if an adopted plan, or a plan produced this session, drove the build, whichever model wrote it. Pass it as one single-quoted argument with each `'` in it written as `'\''`, on create and on edit.
 
 Body, passed via `--body-file`:
-- `Closes #<N>`, then `## Summary` and verification first, naming checks left to CI; test edits disclosed per CLAUDE.md.
+- `Closes #<N>`, then `## Summary` and verification first, naming checks left to CI.
 - The adopted plan linked, with each deviation and its reason (or "none"), marked user-selected with its author if step 0 adopted an untrusted comment by user selection. Each architecture gap that the plan names goes under `## Summary` with its follow-up issue linked (the CLAUDE.md/AGENTS.md architecture rule).
 - From the step 0 records: a blocked plan that the user cleared, with its URL; each untrusted edit or comment the build declined (a comment with author and URL); with no baseline, every entry of the no-baseline record.
 - With `baseRefs`, the predecessor list per dependency-base.md (the base stays the target); with a non-default target, a `Target branch:` line.
 - `## Plain simple English` last before the footer.
 
-Read back `gh pr view <url> --json state,headRefName,headRefOid,baseRefName,body`: success only if the PR is open on the recorded base with the verified local commit as head.
+Read back `gh pr view <url> --json state,headRefName,headRefOid,baseRefName,body`: success only if the PR is open on the recorded base with the verified local commit as head. Then confirm with `gh pr checks` that the full-suite check that step 4 relies on appears on that head; when it does not appear within a few minutes, or is skipped, run the full suite locally and update the PR body. When this change caused a failure in either run, fix it per steps 3 to 5, push, and repeat this read-back before step 7; a failure that stays goes into the PR body and the step 7 report as unresolved.
 
 ### 7. Report to the user
 

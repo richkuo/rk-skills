@@ -11,7 +11,7 @@ Show a milestone's per-issue ordering and execution assignments as one table, ta
 
 ### 1. Render the table from the issues, not from memory
 
-Fetch every milestone issue (`gh issue list --milestone "<title>" --json number,title,body`, with the title quoted) and parse the `## Execution` blocks (read a legacy `fableplan first:` line as `plan first:`, and write back only `plan first:`):
+Fetch every milestone issue (`gh issue list --milestone '<title>' --json number,title,body`, with the title single-quoted and each `'` in it written as `'\''`) and parse the `## Execution` blocks (read a legacy `fableplan first:` line as `plan first:`, and write back only `plan first:`):
 
 | Issue | C | Depends on | Runs after | Build model | Effort | Validate | plan first? | Plan |
 |---|---|---|---|---|---|---|---|---|
