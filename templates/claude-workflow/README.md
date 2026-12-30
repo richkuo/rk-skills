@@ -10,7 +10,7 @@ the Codex twin and documents only what differs from this file.
 | Path | Purpose |
 |------|---------|
 | `workflows/claude.yml` | The ONLY file a consumer repo vendors: trigger, author gate, fail-closed `classify` job, one caller job per route with least-privilege `permissions:`, and an `untrusted-issue` job that posts a fixed refusal comment. |
-| `../../.github/workflows/claude-run.yml` (repo root) | Reusable run body. Call it with `uses: richkuo/rk-skills/.github/workflows/claude-run.yml@<40-character commit>`. That commit supplies the prompts, the scripts, and the `rk-skills` plugin. The plugin commit in the pinned revisions section supplies `code-review` and `claude-md-management`. A caller that still uses `@main` runs the moving branch tip. |
+| `../../.github/workflows/claude-run.yml` (repo root) | Reusable run body. Call it with `uses: richkuo/rk-skills/.github/workflows/claude-run.yml@main`, so each new run uses the latest version. The commit that `main` resolves to for that run supplies the prompts, the scripts, and the `rk-skills` plugin. The plugin commit in the pinned revisions section supplies `code-review` and `claude-md-management`. |
 | `prompts/*.md` | One prompt per route, fetched at run time. Must never contain `"`, backticks, or `$` (shell-evaluated downstream). |
 | `scripts/` | Comment patch/compose helpers, the agent guide contract runner, the trusted comment author list builder (`comment_authors.py`), and the review sandbox preparation scripts (`review_*.sh`) that `claude-run.yml` stages from the called workflow commit and runs before Claude starts. |
 
@@ -22,8 +22,9 @@ mkdir -p .github/workflows
 cp /tmp/rk-skills/templates/claude-workflow/workflows/claude.yml .github/workflows/
 ```
 
-Only `claude.yml` is copied. The run fetches the rest from the pinned commits
-in the pinned revisions section. Then:
+Only `claude.yml` is copied. Keep its `@main` references. The run fetches the
+rest from the commits in the [pinned revisions](#pinned-revisions) section,
+which also states who can change your workflow through `main`. Then:
 
 1. Add the `CLAUDE_CODE_OAUTH_TOKEN` secret. Write-capable routes authenticate
    as the Claude GitHub App (`claude[bot]`), so install the app on the repo.
@@ -235,10 +236,10 @@ comment. `opus`/`opus5` selects Opus 5.6. No shorthand selects Opus 5.5 on the
 review route and Opus 5.6 on every other route; no effort keeps `high`. Review
 events (formal reviews, inline comments) always stay read-only.
 `claude.yml` passes the shorthand and effort on as written, and `claude-run.yml`
-maps them to a model id. A caller pinned to a commit keeps that commit's model
-map until the pin moves. A caller on `@main` receives a model-map change on its
-next run. An older `claude.yml` that still passes `model_id` keeps its own
-model until you copy the template again.
+maps them to a model id. A caller on `@main` receives a model-map change on its
+next run. A caller on a rollback commit keeps that commit's model map until it
+returns to `@main`. An older `claude.yml` that still passes `model_id` keeps
+its own model until you copy the template again.
 
 ## Security model
 
@@ -256,8 +257,8 @@ model until you copy the template again.
 - **Flows run only on issues:** `claude.yml` detects a docs/release flow only
   on a comment on a plain issue. The first step of `claude-run.yml` also fails
   the job, before any checkout, when a flow or the `implement` route arrives on
-  a pull request event. A caller pinned to a commit has the refusal in that
-  commit. A caller on `@main` has the refusal on the branch tip.
+  a pull request event. A caller on `@main` has the refusal. A caller on a
+  rollback commit has it only when that commit contains it.
 - **Comment author filter on write routes:** on `implement`, `fix-pr`, and the
   docs and release flows, the `Build the trusted comment author list` step runs
   `scripts/comment_authors.py` before Claude starts. It reads, through GitHub
@@ -295,8 +296,8 @@ model until you copy the template again.
     trusted user who also wrote an item under an untrusted association is
     dropped unless the payload trusts them, and the step log names each
     excluded login with its association.
-  - A caller pinned to an older commit gets the filter only after it moves
-    its pin.
+  - A caller on `@main` has the filter. A caller on a rollback commit that is
+    older than the filter runs without it until it returns to `@main`.
 - **No-execution ban:** the agent never runs the project's code in any mode
   (no test suites, builds, type checks, or scripts). Allowlists carry no
   interpreters; CI owns checks.
@@ -457,11 +458,22 @@ model until you copy the template again.
 
 ## Pinned revisions
 
-The maintainer of `richkuo/rk-skills` owns these pins. The run checks out this
+A caller uses `@main`, so each new run gets the latest shared workflow with no
+change in the caller repository. The third-party actions and the plugin source
+stay on full commits, and the maintainer of `richkuo/rk-skills` owns those
+pins.
+
+**Cost of `@main`:** a push to `main` of this repository changes every caller
+at once, with no pull request in the caller repository. This includes the
+`implement` and `fix-pr` jobs, which can write to the caller repository. Give
+push access to this repository only to people who may change those
+repositories.
+
+GitHub resolves `main` to one commit for each run. The run checks out this
 repository at `job.workflow_sha`, which is the full commit of the called
 workflow file. That commit supplies the prompts, the scripts, and the
-`rk-skills` plugin. The workflow file cannot store its own commit id. A caller
-pin selects it. The run checks out `anthropics/claude-plugins-official` at the
+`rk-skills` plugin, so the workflow file and these assets always agree. The
+run checks out `anthropics/claude-plugins-official` at the
 commit in the table below and copies `code-review` and `claude-md-management`
 from that tree into a local marketplace named `rk-pinned-claude-plugins`. Both
 agent passes install `code-review` from that marketplace. The documentation
@@ -483,19 +495,17 @@ The `code-review` entry in `anthropics/claude-code` is a git subdirectory of
 does not add either of those marketplace URLs.
 
 `templates/claude-workflow/workflows/claude.yml` and
-`.github/workflows/claude.yml` in this repository still call `@main`. Copy the
-template, then replace `@main` with the full commit you reviewed. An `@main`
-caller runs the moving branch tip, so the workflow file and the same-repository
-assets move together and are not frozen.
+`.github/workflows/claude.yml` in this repository call `@main`. Copy the
+template and keep `@main` on all three caller jobs. Use a full commit there
+only as the temporary rollback in step 7 of the update procedure.
 
 This repository is public. A public caller may use this public reusable
-workflow. Do not move the workflow to a private repository to satisfy a pin.
-If this repository becomes private, fix access before the next caller change.
-Do not point a caller at a branch to keep a private workflow reachable.
+workflow. Do not move the workflow to a private repository. If this repository
+becomes private, fix access before the next run of a caller.
 
 | Source | Version | Commit |
 |--------|---------|--------|
-| Prompts, scripts, and the `rk-skills` plugin | The commit the caller pins | `job.workflow_sha` for that run |
+| Prompts, scripts, and the `rk-skills` plugin | The commit that `main` resolves to for the run | `job.workflow_sha` for that run |
 | `anthropics/claude-plugins-official` (`code-review`, `claude-md-management`) | No release tag. Snapshot of `main` on 2026-11-12. | `e0ab6e51219eef74e417a0e1d89e5d53e5e763d4` |
 
 Record a new mapping in this table. Do not add the version as a comment in the
@@ -514,7 +524,17 @@ workflow file.
    table above. Move the two together.
 4. Confirm a bad commit id, a failed checkout, and a non-local plugin source
    each stop the job, and that no step assigns a branch or a tag as a fallback.
-5. Run the review, implement, and fix-pr routes on a controlled change. Confirm
-   the inputs, the permissions, and the author gates are unchanged.
-6. To roll back, restore the previous plugin commit in the workflow and in the
-   table, then move each caller pin back to the previous workflow commit.
+5. A caller on `@main` needs no edit to get the change. When the change adds or
+   changes an input, a secret, or a job permission, update `claude.yml` in the
+   template, in this repository, and in each caller to agree with it.
+6. The merge to `main` gives the change to every caller at once. After the
+   merge, run the review, implement, and fix-pr routes on a controlled change.
+   Confirm the inputs, the permissions, and the author gates are as intended.
+   If a route fails, roll back.
+7. To roll back, revert the change on `main`. For a plugin update, restore the
+   previous plugin commit in the workflow and in the table. Each caller on
+   `@main` gets the revert on its next run. If a bad version cannot be reverted
+   at once, put the last good full commit on the `review`, `implement`, and
+   `fix-pr` jobs of the caller together. That commit also selects its own
+   plugin commit, and it has none of the later security fixes. Return all three
+   jobs to `@main` when `main` is good again.
