@@ -76,6 +76,8 @@ Recompute both counts per Round counts (the ended round counts once; a verificat
 3. **Diverging, stop.** `pr_cycle_count >= 4`, `Needs Updates`, and every blocking finding sits in code an earlier cycle of this loop added: step 5, **Diverging** row. Such code is a line whose `git blame` at the PR head names a commit that is an ancestor of neither `<first-push-sha>` nor `origin/<baseRefName>`; a line a step 7 base merge brought in is base-branch work and never counts. An unattributable blocking finding (no `file:line`, or a path or line the head no longer has) defeats this rule.
 4. **Otherwise, keep going.** Every other state, including `Needs Updates` at any count without rule 3, and trusted feedback with no bot verdict yet: step 4.
 
+**Checks before a Done stop.** The local runs cover affected tests only (`work-on-issue` step 4), so rules 1 and 2 stop only after the head's checks finish. Wait with `gh pr checks <N> --watch` in the background, capped at roughly 30 minutes. A failed check that this PR caused (`fix-pr-review` step 2): step 4. A failure with another cause, or a check still pending at the cap: step 5, and name it as outstanding. A repository with no checks: step 5.
+
 ### 4. Resolve the review and loop
 
 Invoke `fix-pr-review` (Skill tool, `skill: fix-pr-review`). It validates every finding, fixes the real ones, resolves merge conflicts (its step 7), commits, pushes, posts the disposition and its own re-review trigger (its step 10; never add a second), and decides its own delegation (its step 5). Route on its result:
