@@ -9,7 +9,7 @@ A **Fable 5.2** subagent researches and drafts the issue, and writes nothing. Th
 
 ## Input
 
-Same as `new-issue`. When the input is the current conversation, first choose the one issue to file by new-issue's Input rule. Then write a faithful summary of it, with each file path and symbol already named, to a scratchpad file. That file is the source description.
+Same as `new-issue`. When the input is the current conversation, first choose the one issue to file by new-issue's Input rule. When no candidate converged, stop before any dispatch, file nothing, and ask the user which one to file. Otherwise write a faithful summary of it, with each file path and symbol already named, to a scratchpad file. That file is the source description.
 
 ## Steps
 
@@ -29,7 +29,7 @@ With none, stop and tell the user. Record the absolute path and read the file: y
 
 Before dispatch, on every path:
 
-1. Resolve `REPO` and `DEFAULT` and run the two duplicate searches, per new-issue step 1. On a genuine hit, go to step 3 and dispatch nothing.
+1. Resolve `REPO` and `DEFAULT` and run the two duplicate searches, per new-issue step 1, with the keywords single-quoted and escaped as that step states. On a genuine hit, go to step 3 and dispatch nothing.
 2. When `REPO` is the checkout's `origin`, run the section 3 caller-run fetch. When it is another repository, create the `<clone-dir>` of that section's cross-repository clone rule.
 3. Take the section 7 snapshot.
 
@@ -54,13 +54,13 @@ Check the load-bearing `file:line` citations against the baseline that the draft
 - The first line is the complexity rationale, and its score matches the title prefix.
 - Problem, Goal, Approach, and Acceptance criteria are all concrete.
 - `## Plain simple English` follows the criteria: 25 words maximum, in ASD-STE100, with no paths or symbols.
-- The title is plain simple English (ASD-STE100), and nothing estimates time or effort.
+- The title obeys each rule in the Title section of `github-issue-format`, and nothing estimates time or effort.
 
 Fix small inaccuracies yourself, in the scratchpad copy too, and note them. When the draft is structurally wrong (an untraceable central claim, a stale baseline, a thin or incomplete body), file nothing and do NOT re-dispatch: tell the user what is off and let them decide. This rule outranks finishing the run. Never run a second draft for another opinion unless the user asks.
 
 ### 5. File it (main agent)
 
-File with the command and label rule of new-issue step 6. Replace the draft's footer with `Created with LLM: <model that served> | <recorded tier> | Harness: <harness> | fable-new-issue`, from the step 2 record and the harness that runs per `fable-dispatch` section 6. A repo CLAUDE.md footer format overrides.
+File with the command and label rule of new-issue step 6, which passes the title through a file and always names `REPO`. Replace the draft's footer with `Created with LLM: <model that served> | <recorded tier> | Harness: <harness> | fable-new-issue`, from the step 2 record and the harness that runs per `fable-dispatch` section 6. A repo CLAUDE.md footer format overrides.
 
 ### 6. Report
 

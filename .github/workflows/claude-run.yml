@@ -13,7 +13,7 @@ on:
         type: string
         default: ''
       model:
-        description: 'Model shorthand from the @claude invocation (opus, sonnet, or fable, each also with a 5 suffix); anything else selects the default'
+        description: 'Model shorthand from the @claude invocation (opus, sonnet, or fable, each also with a 5 suffix); anything else selects the default: Opus 5.5 in review mode, Opus 5.6 in every other mode'
         required: false
         type: string
         default: ''
@@ -504,15 +504,20 @@ jobs:
           MODEL_SHORT: ${{ inputs.model }}
           MODEL_ID_IN: ${{ inputs.model_id }}
           EFFORT_IN: ${{ inputs.effort }}
+          MODE: ${{ inputs.mode }}
         run: |
           if [ -n "$MODEL_ID_IN" ]; then
             MODEL_ID="$MODEL_ID_IN"
           else
+            DEFAULT_MODEL_ID="claude-opus-5-6"
+            if [ "$MODE" = "review" ]; then
+              DEFAULT_MODEL_ID="claude-opus-5-5"
+            fi
             case "$(printf '%s' "$MODEL_SHORT" | tr '[:upper:]' '[:lower:]')" in
               opus|opus5)     MODEL_ID="claude-opus-5-6" ;;
               sonnet|sonnet5) MODEL_ID="claude-sonnet-5-6" ;;
               fable|fable5)   MODEL_ID="claude-fable-5-2" ;;
-              *)              MODEL_ID="claude-opus-5-6" ;;
+              *)              MODEL_ID="$DEFAULT_MODEL_ID" ;;
             esac
           fi
           ID_RE='^[A-Za-z0-9][A-Za-z0-9._:@/-]*(\[[A-Za-z0-9]+\])?$'

@@ -146,7 +146,7 @@ for (const name of skills) {
 	record(skillResults, name, outcome);
 }
 
-const retiredSkills = ['pr-review-format'].filter((name) => !skills.includes(name));
+const retiredSkills = ['pr-review-format', 'expo-app-initialize'].filter((name) => !skills.includes(name));
 const removedSkills = [];
 const backedUpSkills = [];
 const keptSkills = [];
@@ -229,16 +229,16 @@ if (skillResults.kept.length > 0) {
 	console.log(`  ${skillResults.kept.join(', ')}`);
 }
 if (removedSkills.length > 0) {
-	console.log(`\nRemoved ${removedSkills.length} renamed skill symlinks from:`);
+	console.log(`\nRemoved ${removedSkills.length} retired skill symlinks from:`);
 	console.log(`  ${skillsDir}`);
 	console.log(`  ${removedSkills.join(', ')}`);
 }
 if (backedUpSkills.length > 0) {
-	console.log(`\nBacked up ${backedUpSkills.length} renamed skills in ${skillsDir}:`);
+	console.log(`\nBacked up ${backedUpSkills.length} retired skills in ${skillsDir}:`);
 	console.log(`  ${backedUpSkills.map((n) => `${n} -> ${n}.bak`).join(', ')}`);
 }
 if (keptSkills.length > 0) {
-	console.log(`\nKept ${keptSkills.length} renamed skills in place (a .bak already exists):`);
+	console.log(`\nKept ${keptSkills.length} retired skills in place (a .bak already exists):`);
 	console.log(`  ${keptSkills.join(', ')}`);
 }
 if (removedAgents.length > 0) {
