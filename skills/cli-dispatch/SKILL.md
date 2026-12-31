@@ -14,7 +14,7 @@ Before writing any file, check only the stamped CLI: `command -v codex && codex 
 
 ## 2. Model id and effort
 
-- `Luna (Codex CLI)` is `gpt-5.6-luna`, `Astra (Codex CLI)` is `gpt-6-astra`, `Grok (Cursor CLI)` is `cursor-grok-4.6-<effort>`. Use an explicit id (`Luna (Codex CLI, gpt-5.6-luna)`) verbatim. Any other name without an id blocks; never guess an id.
+- `Luna (Codex CLI)` is `gpt-6-luna`, `Astra (Codex CLI)` is `gpt-6.3-astra`, `Grok (Cursor CLI)` is `cursor-grok-4.6-<effort>`. Use an explicit id (`Luna (Codex CLI, gpt-6-luna)`) verbatim. Any other name without an id blocks; never guess an id.
 - Codex takes `low`, `medium`, `high`, `xhigh`, `max` as `-c model_reasoning_effort=<tier>`. Cursor puts the tier in the id suffix; the caller normalizes `max` to `xhigh` with a log line.
 - `agent --list-models` (`agent` is `cursor-agent`) prints the ids Cursor accepts; run it when an explicit id looks unfamiliar. A `-fast` variant needs an explicit id.
 - **A model id is shell data.** Accept only `^[A-Za-z0-9][A-Za-z0-9._:-]*$`, else block; single-quote it in the shim.

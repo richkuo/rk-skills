@@ -30,11 +30,11 @@ The **EARLIEST** `@<bot> … review` trigger comment on the PR (a body that is o
 | `@claude opus review effort:high` | `@claude review` |
 | `@claude review` or `@claude sonnet review` | same trigger |
 
-A heavy trigger with another effort suffix, or one that a stamped `PR review:` line selected, takes the same row. The ladder **never steps down to sonnet**, and a re-review never opens a Fable cycle.
+A heavy trigger with another effort suffix or with none, or one that a stamped `PR review:` line selected, takes the same row. The ladder **never steps down to sonnet**, and a re-review never opens a Fable cycle.
 
 ### Codex cycles
 
-Codex has no ladder: its cycle-1 trigger repeats for every blocking re-review. Never post a `@claude` rung on a Codex cycle, and never discard a stamp back to the band: stamped `sonnet`/`haiku` becomes `@codex luna review`, stamped `opus`/`fable` the bare `@codex review`, each keeping a stamped `effort:<tier>`. A stamped bare `@claude review` names Opus 5.5, so it becomes `@codex review`, keeping a stamped `effort:<tier>`; a line that names the standard `@claude` trigger in prose takes the band.
+Codex has no ladder: its cycle-1 trigger repeats for every blocking re-review. Never post a `@claude` rung on a Codex cycle, and never discard a stamp back to the band: stamped `sonnet`/`haiku` becomes `@codex luna review`, stamped `opus`/`fable` the bare `@codex review`, each keeping a stamped `effort:<tier>`. A stamped bare `@claude review` counts as `opus`, so it becomes `@codex review`, keeping a stamped `effort:<tier>`; a line that names the standard `@claude` trigger in prose takes the band.
 
 ### Fallback table
 

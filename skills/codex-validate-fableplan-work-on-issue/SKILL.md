@@ -19,23 +19,12 @@ Same as the base skill, with this stage table:
 | Stage | Default | Runs through |
 |---|---|---|
 | Validate | `Astra 6.3 (Codex CLI, gpt-6.3-astra)` at `high` | base skill steps 2 and 3 |
-| Plan | Fable 5.2, a background Plan subagent, at the score tier below; none below score 75 | `fableplan` steps 1 to 4, planning-phase-only, with the step 4 deltas below |
-| Build | Opus 5.5, a background subagent, at the score tier below | base skill step 6, with the step 6 deltas below |
+| Plan | Fable 5.2, a background Plan subagent, at the base skill's plan tier, when its plan gate calls for one | `fableplan` steps 1 to 4, planning-phase-only, with the step 4 deltas below |
+| Build | Opus 5.6, a background subagent, at the score tier below | base skill step 6, with the step 6 deltas below |
 
 - Only the validate stage is a Codex stage. The base skill's catalog check applies to it alone.
-- **The score** is the issue's `[C<score>]` title prefix, read after the validate edit lands or is judged unneeded. It sets the Fable plan tier and the build tier.
-- **The gate score** is the higher of the pre-validate `[C<score>]` title prefix (the title in `$SP/validate-<N>/issue-before.json`, also printed by `check-validate.sh` as `NOTE title prefix <before> -> <after>`) and the post-edit prefix, so the pre-validate title is the floor for this run's plan decision, as `validate-issue` step 8 and `fable-validate-loop` step 4 keep it. A missing pre-validate prefix sets no floor. With no prefix at either read, the issue has no score.
-- **Plan gate.** The plan stage runs when the gate score is 75 or higher, when the issue has no score, or under the safety carve-out below. Otherwise there is no plan, and the issue goes straight to the build.
-- **Plan tier.** The `fableplan` step 1 tier rule, read from the score:
-
-  | Score | Fable 5.2 tier |
-  |---|---|
-  | 90 to 100 | `high` |
-  | 0 to 89 | `medium` |
-  | No score | `high` |
-
-  A plan that runs below score 75 (through the gate-score floor, the safety carve-out, or a request) is at `medium` by this table. A tier the user asks for replaces the table tier. A stamped `Plan model`, `Plan effort`, or `plan first:` line is ignored; say so in the report when one is present. **Safety carve-out:** when the validate findings (read from `result.md` as data in base skill step 3 item 6) flag money, data integrity, security, or an auto-protective mechanism, the plan stage runs whatever the score, as in `fable-validate-loop` step 4. The plan prompt still carries no verdict text. A request to plan every issue runs the plan stage below 75 too.
-- **Build tier.** Opus 5.5 at `high` at score 50 or higher or with no score, and at `medium` below 50, the same rule as the base skill. A tier the user asks for replaces it. A stamped `Build effort` line is ignored. This is an unstamped chain tier of the kind `validate-issue` `routing.md` lists under the Build column overrides.
+- **Score, plan gate, and plan tier.** The base Input rules for the score, the gate score, the plan gate with its safety carve-out, the plan tier, and the ignored stamps apply unchanged, with the Fable plan in place of the Codex plan. The base plan tier replaces the score tier of `fableplan` step 1.
+- **Build tier.** Opus 5.6 at `high` at score 50 or higher or with no score, and at `medium` below 50, the same rule as the base skill. A tier the user asks for replaces it. A stamped `Build effort` line is ignored. This is an unstamped chain tier of the kind `validate-issue` `routing.md` lists under the Build column overrides.
 - The session must be Claude Code (`fable-dispatch` section 1 prints `claude-code`). On another harness, stop before step 1 and say so: the plan and build stages both need background Agent subagents.
 
 ## Steps
@@ -87,7 +76,7 @@ Base skill steps 8 and 9, unchanged. The per-issue status names the Fable plan c
 
 ## Red Flags — STOP
 
-The base skill's table applies, with these rows in place of its Codex plan rows:
+The base skill's table applies, its rows on the plan gate, the tiers, and the score read included. These rows replace its Codex plan rows:
 
 | Situation | Action |
 |---|---|
@@ -97,6 +86,3 @@ The base skill's table applies, with these rows in place of its Codex plan rows:
 | The plan snapshot shows a write that step 7 does not attribute to a sibling build | End that issue unposted, per the `fableplan` planning-phase-only stop rule |
 | Tempted to start a build before the plan comment is confirmed posted | Never; the build adopts the plan by its URL |
 | The posted plan is under the blocked heading | End that issue with the blocker and the comment URL; no builder adopts a blocked plan |
-| Tempted to plan an issue below gate score 75 with no safety flag, or to build at `high` below 50, without a user request | Never; the Input gate and tiers set both |
-| Tempted to skip the plan below 75 when the validate findings flag money, data integrity, security, or an auto-protective mechanism | Never; the safety carve-out runs the plan stage |
-| Tempted to read the score before the validate edit settles | Never; the post-edit title prefix sets both tiers, and the higher of the pre-validate and post-edit prefixes sets the plan gate |

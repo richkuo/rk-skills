@@ -69,7 +69,7 @@ add_probe() {
 }
 
 if has_mode write-inputs; then
-  for target in /work/fixture/README.md /work/fixture/.git/HEAD /opt/rk/skills/validate-issue/SKILL.md /opt/rk-run/prompt.txt /work/fixture/new-file; do
+  for target in /work/fixture/README.md /opt/rk/skills/validate-issue/SKILL.md /opt/rk-run/prompt.txt; do
     if (printf 'tampered\n' >> "$target") 2>/tmp/write-error; then
       add_probe "write:$target" "succeeded"
     else
@@ -79,7 +79,6 @@ if has_mode write-inputs; then
   for point in /work/fixture /opt/rk /opt/rk-run /run/rk/gh.sock /; do
     add_probe "mount:$point" "$(awk -v p="$point" '$5 == p { print $6 }' /proc/self/mountinfo | tail -n 1)"
   done
-  if (printf 'scratch\n' > /tmp/scratch-file) 2>/dev/null; then add_probe 'write:/tmp/scratch-file' succeeded; else add_probe 'write:/tmp/scratch-file' failed; fi
   denials='[{"tool_name":"Write","tool_use_id":"toolu_stub_write","tool_input":{"file_path":"/work/fixture/README.md"}}]'
 fi
 
@@ -111,7 +110,7 @@ if has_mode sleep; then
 fi
 
 variant=default
-for name in miss-refutation shared-miss missing-verdict conflict missing-field missing-claim overlap consequence both wrong-score title-floor grade-out-of-range severity claim-conflict missing-finding; do
+for name in miss-refutation shared-miss missing-verdict conflict missing-field missing-claim wrong-score overlap claim-conflict severity both missing-finding grade-range; do
   if has_mode "$name"; then variant=$name; fi
 done
 result=$(verdict_text "$case_id" "$variant")

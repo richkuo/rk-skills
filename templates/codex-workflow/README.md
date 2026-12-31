@@ -16,7 +16,7 @@ is named (see **Skills default to Claude**).
 | Path | Purpose |
 |------|---------|
 | `workflows/codex.yml` | The ONLY file a consumer repo vendors: trigger, author gate, fail-closed `classify` job, one caller job per route with least-privilege `permissions:`, and an `untrusted-issue` job that posts a fixed refusal comment. |
-| `../../.github/workflows/codex-run.yml` (repo root) | Reusable run body, called via `uses: richkuo/rk-skills/.github/workflows/codex-run.yml@main`. Fetches the prompts, the shared comment-patch scripts, and the `skills/` tree at run time. |
+| `../../.github/workflows/codex-run.yml` (repo root) | Reusable run body, called via `uses: richkuo/rk-skills/.github/workflows/codex-run.yml@main`. Fetches the prompts, the shared comment-patch scripts, and the `skills/` tree from `main` at run time, so a full commit on a caller job rolls back only this workflow file. To roll back the rest, revert the change on `main`. |
 | `prompts/*.md` | One prompt per route, fetched at run time. `pr-review-format.md` is byte-identical to the Claude copy; the others differ only where the harness does. |
 
 Comment-patch helpers are not duplicated: `codex-run.yml` reuses
@@ -129,9 +129,9 @@ the comment routes to fix-pr or review by the PR rules above.
 |-----------|-------|-------|
 | (none) / `astra` | `gpt-6.3-astra` | Flagship default. |
 | `sol` | `gpt-6.2-sol` | Previous flagship. |
-| `terra` | `gpt-5.6-terra` | Balanced everyday model. |
-| `luna` / `mini` | `gpt-5.6-luna` | Fast and affordable; the counterpart to `@claude sonnet review` for the C0–C38 scores and the cheap non-blocking re-review. |
-| `codex` / `spark` | `gpt-5.3-codex-spark` | Text-only fast coding preview. |
+| `terra` | `gpt-6.1-terra` | Balanced everyday model. |
+| `luna` / `mini` | `gpt-6-luna` | Fast and affordable; the counterpart to `@claude sonnet review` for the C0–C38 scores and the cheap non-blocking re-review. |
+| `codex` / `spark` | `gpt-6.2-sol` | Same model as `sol`; GPT-5.3 Codex Spark is retired. |
 
 An unrecognized shorthand falls through to the default. `codex-run.yml` owns
 this table, as `claude-run.yml` does for Claude.

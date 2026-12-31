@@ -77,4 +77,4 @@ Handle the user's reply per the validate-issue procedure. These are main-agent a
 - A cross-repository issue is out of scope: the section 9 Issue check requires a checkout of the issue's repository.
 - One run, one verdict: don't fan out or re-run for a second opinion unless the user asks.
 - If the user's reference turns out not to be fetchable (wrong number, no auth), the Codex agent reports that per the procedure. Relay it; never validate against a paraphrase.
-- To validate, plan, and build in one run, use `codex-validate-plan-work-on-issue` or `codex-validate-fableplan-work-on-issue`.
+- To validate, plan, and build in one run, use `codex-validate-plan-work-on-issue`, `codex-validate-fableplan-work-on-issue`, or `codex-validate-opusplan-work-on-issue`.
