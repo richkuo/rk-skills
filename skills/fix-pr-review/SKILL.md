@@ -89,7 +89,7 @@ Implement every in-scope Confirmed, Partial, Judgment, and `Recommended Optional
 
 ### 7. Resolve merge conflicts
 
-`CONFLICTING`: on the head branch, `git fetch origin <baseRefName> && git merge origin/<baseRefName>`. Never rebase a pushed PR branch or blanket `ours`/`theirs`; keep both sides' intent, re-deriving your fix on new base code where they overlap. Irreconcilable conflict in safety-class code → stop, surface to the user. Re-run verification; give the resolution its own line in the disposition and report.
+`CONFLICTING`: on the head branch, `git fetch origin <baseRefName> && git merge origin/<baseRefName>`. Never rebase a pushed PR branch or blanket `ours`/`theirs`; keep both sides' intent, re-deriving your fix on new base code where they overlap. Irreconcilable conflict, above all in safety-class code → stop before step 8 and surface the file to the user. Re-run verification; give the resolution its own line in the disposition and report.
 
 **Merge re-review rule** (this step owns it; other skills apply it). Addressed set held findings → step 10 routes as usual. Bare LGTM:
 
