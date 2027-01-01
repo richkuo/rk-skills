@@ -8,11 +8,7 @@ Cite the step 3 evidence: the site set (rule 2), the baseline and existing facil
 
 ### Runtime topology
 
-Trace the hot path from its entrypoint. Identify processes, threads, containers, or requests; who spawns or dispatches them; and each lifetime. Cite the spawn or dispatch site.
-
-### Input caching and derived ownership
-
-Separate fetch/cache, compute/derive, authoritative storage, and consume/route concerns. An existing cache can deduplicate input/output without owning derived business results. Place each facility that step 3 rule 3 named at its layer.
+Trace the hot path from its entrypoint. Identify the processes, threads, containers, or requests, what dispatches them, and each lifetime. Cite the dispatch site. Separate fetch, compute, authoritative storage, and consume concerns: an existing cache can deduplicate input/output without owning the derived results.
 
 ### Ownership checklist
 
@@ -32,13 +28,11 @@ Mark the design Underspecified when a required answer is absent, and supply the 
 
 ### Isolation boundaries
 
-- Access across an isolation boundary (thread, process, worker, container, or host) needs a concrete mechanism: an inter-process contract, disk, database, queue, or shared service. Heap-only state has no such mechanism. Example: a private map in a forked worker is invisible to peer workers and ends with that worker.
-- A leaf-worker global has only that worker's scope.
-- The proposal must state when consumers recompute on a miss. Local recomputation on a miss can defeat deduplication or authoritative-store goals.
+Access across an isolation boundary (process, worker, container, or host) needs a concrete mechanism: an inter-process contract, disk, database, queue, or shared service. Heap state in one worker is invisible to its peers and ends with that worker. The proposal must state when consumers recompute on a miss, because local recomputation can defeat deduplication or an authoritative store.
 
 ### Layer placement
 
-Place fan-in, deduplication, cycle state, and routing in the orchestrator. Place per-job handling in workers, pure shared logic in one library, and restart-safe authority in persistence. Prefer existing inject or precompute paths over new infrastructure. When the proposed owner cannot see all consumers, cite the parent or service that can.
+Prefer the repo's existing inject or precompute paths over new infrastructure. When the proposed owner cannot see all consumers, cite the parent or service that can.
 
 ### Load and apply sequence
 
@@ -56,12 +50,12 @@ For Underspecified or Infeasible, add `Optimal direction (this repo):` with the 
 
 ### Lifetime and population
 
-Trace each proposed state item from creation through population and reads to clearing or restart. List every issue statement that says or implies when the item is created, populated, read, cleared, or persisted, however it is worded (`register`, `init`, `ephemeral`, `cache`, and `global` each imply a lifetime). Each statement is one row:
+For each proposed state item, list every issue statement that says or implies when the item is created, populated, read, cleared, or persisted, however it is worded (`register`, `init`, `ephemeral`, `cache`, and `global` each imply a lifetime). Each statement is one row:
 
 | Source section | When | Medium | Survives restart |
 |---|---|---|---|
 
-Decide whether one store can satisfy every row. Mark Contradicts when statements require incompatible lifetimes, such as startup registration and cycle-only storage, or when one proposed noun uses incompatible timing words and the issue does not define separate layers. Cite the existing load, validation, or cycle hook that supports the correction.
+Mark Contradicts when no one store can satisfy every row, such as startup registration and cycle-only storage, and the issue does not define separate layers. Cite the existing load, validation, or cycle hook that supports the correction.
 
 ### Benefits
 

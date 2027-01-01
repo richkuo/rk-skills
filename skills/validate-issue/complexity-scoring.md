@@ -1,25 +1,23 @@
 # Complexity scoring procedure
 
-`SKILL.md` step 6 owns the formula, and [routing.md](routing.md) owns the routing tables. Capability (Risk, Uncertainty, and the Coupling floor) sets the band, so the validate, build, plan, and first-review routes follow it. Volume (Scope, Coupling, Verification) is the size inside the band, at most 24, so it never moves the score across a band edge. The five grades are the source of truth.
+`SKILL.md` step 6 owns the formula, and [routing.md](routing.md) owns the routing tables. Capability sets the band and every route that follows from it; Volume is the size inside the band.
 
 ## Grading rules
 
 1. Grade from the edit list that the correct implementation needs, after step 5, with the verdict's Optimal included.
-2. At validation, grade first and compare second: derive all five grades from the edit list and write each `Axes:` line with its evidence before you look up the grades the issue's rationale line states. Then compare grade by grade; each difference is a `Differs:` line, and the traced grade wins. An issue with no rationale line yet (`new-issue` step 4) has nothing to compare.
+2. At validation, derive all five grades and write each `Axes:` line before you look up the grades in the issue's rationale line. Then compare them; each difference is a `Differs:` line, and the traced grade wins.
 3. Cite one piece of evidence per grade: a file count, a named shared mechanism, a named persisted write, an open design question, or a test kind.
-4. When two anchors fit, take the higher one. Grade 2 needs its anchor like every other grade; it is never a default.
-5. Before you post the score, recompute it from the five grades as you wrote them, in this order: Capability from the step 6 table, then the Coupling floor; then Volume; then the score; then the step 8 plan signal. Replace any written value that differs.
+4. When two anchors fit, take the higher one.
+5. Before you post, recompute Capability, Volume, score, and the plan signal from the five grades as written, and replace any value that differs.
 6. The driver in the rationale line and the verdict line is the axis and grade that set Capability: the higher of Risk and Uncertainty, or the Coupling floor.
 
 ## Build the edit list first
 
-List the concrete files, functions, references, migrations, tests, and documentation that the correct implementation must change, including parallel live/offline paths, schema or config versions, initialization surfaces, startup probes, command-line contracts, and invalidated documentation. Before grading Scope and Verification, trace which acceptance criteria existing checks prove. Include files that require justified test updates, removals, integration coverage or fixtures. Exclude unchanged tests from Scope. Never include new unit tests or new unit cases in existing files. If an issue requests them, correct the proposal and identify permitted evidence for the same behavior. Preserve tests that expose regressions.
-
-A gap that remains after step 5 (Underspecified, Infeasible, Gaps, or Contradicts) is graded under Uncertainty per its anchors: report one score and name the one unknown that drives it. A design defect cannot route through Capability 0 or 1.
+List the concrete files, functions, references, migrations, tests, and documentation that the correct implementation must change, including parallel live/offline paths, schema or config versions, initialization surfaces, startup probes, command-line contracts, and invalidated documentation. Include files that need a justified test update, a removal, integration coverage, or fixtures; exclude unchanged tests. Trace which acceptance criteria existing checks already prove. The CLAUDE.md/AGENTS.md Engineering test rules apply: never list a new unit test, and when an issue requests one, correct the proposal and name permitted evidence for the same behavior.
 
 ## Axis anchors
 
-Every axis takes one integer grade from 0 to 4. Cite the anchor that matches.
+Every axis takes one integer grade from 0 to 4.
 
 ### Scope (feeds Volume)
 
@@ -31,7 +29,7 @@ Every axis takes one integer grade from 0 to 4. Cite the anchor that matches.
 | 3 | Six to fourteen files, or files in two layers or languages |
 | 4 | Fifteen or more files, or files in two or more layers plus a new abstraction, module, or contract that other code calls |
 
-Count every file on the edit list, tests and docs included. A mechanical change that touches fifteen or more files is Scope 4 even when each edit is trivial. A new abstraction inside one layer raises Scope only by its file count.
+Count every file on the edit list, tests and docs included, even when each edit is trivial. A new abstraction inside one layer raises Scope only by its file count.
 
 ### Coupling (feeds Volume and the Capability floor)
 
@@ -62,10 +60,10 @@ Count every file on the edit list, tests and docs included. A mechanical change 
 | 0 | Fully specified: the edit list is complete, every site is named, and the behavior is settled |
 | 1 | Mechanism and sites known; small choices of value, wording, or placement remain |
 | 2 | Mechanism known; the site set or the shape needs discovery (which files, which threshold, which format) |
-| 3 | Two or more viable designs, and the choice changes the edit list; the issue does not settle it, or the verdict settles it with a named Optimal that the issue has not adopted. An architecture or consistency gap (Underspecified, Infeasible, Gaps, or Contradicts) with a named Optimal is always 3; a consistency finding's stated required rewrite counts as its named Optimal |
-| 4 | Open design judgment: the correct behavior itself is undetermined, so no Optimal can be named after step 5. A gap that has a named Optimal never takes this grade |
+| 3 | Two or more viable designs that change the edit list, and the issue does not settle the choice. An architecture or consistency gap (Underspecified, Infeasible, Gaps, or Contradicts) with a named Optimal or a stated required rewrite is always 3 |
+| 4 | The correct behavior itself is undetermined, so no Optimal can be named after step 5 |
 
-Grades 0 and 1 are checkable: compare the sites the issue names with the sites the trace found. A site the trace found and the issue does not name makes Uncertainty 2 at least. A hard decision is never Uncertainty 0.
+A site that the trace found and the issue does not name makes Uncertainty 2 at least. A hard decision is never Uncertainty 0. For a gap, name in the verdict the one unknown that drives the grade.
 
 ### Verification (feeds Volume)
 
@@ -77,12 +75,12 @@ Grades 0 and 1 are checkable: compare the sites the issue names with the sites t
 | 3 | An integration test with a subprocess, an external third-party service stub, or a database fixture, or a parity test across two implementations |
 | 4 | End-to-end or safe live-service proof, hardware, timing or concurrency reproduction, or state that is hard to reproduce |
 
-Grade the most demanding proof required for the changed behavior. Apply grades 1 to 4 to required setup, changes and reproduction steps. Routine execution of an existing suite alone stays at grade 0, even if its harness starts a database. Classify each case by what it verifies, regardless of its name or file. A unit test checks one component in isolation. A new test must verify integration across a real interface between distinct production components. Its assertion must depend on both sides working together, such as a handler storing a record in a real database. Calling a helper alone or through a test wrapper is a unit test. Integration tests may stub external third-party services. Never require live side effects. A missing unit test alone changes no grade.
+Grade the most demanding proof that the changed behavior requires, by its setup, changes, and reproduction steps. Routine execution of an existing suite stays at grade 0, even if its harness starts a database. Integration tests may stub external third-party services. Never require live side effects. A missing unit test changes no grade.
 
-## Golden examples (consistency checklist)
+## Golden examples
 
-| Axes (S,C,R,U,V) | Capability | Volume | Score | Score rationale |
+| Axes (S,C,R,U,V) | Capability | Volume | Score | Rationale |
 |---|---|---|---|---|
 | (0,3,0,0,0) | 2 | 6 | **56** | Coupling 3 is the floor boundary and forces Capability 2 |
-| (2,4,2,3,3) | 2 | 18 | **68** | Uncertainty 3 maps to Capability 2, and the Coupling 4 floor gives the same 2; Capability 3 and score 93 are wrong |
+| (2,4,2,3,3) | 2 | 18 | **68** | Uncertainty 3 gives Capability 2, and the Coupling floor does not raise it to 3 |
 | (2,2,4,3,3) | 3 | 14 | **89** | A money path at Risk 4 with an open design choice; plan yes |
