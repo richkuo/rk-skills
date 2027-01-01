@@ -49,7 +49,7 @@ gh pr checks <N> --json name,state,bucket,link,startedAt,completedAt
 - `cancel` — see the attribution procedure below.
 - `fail` — pull only the failing detail:
   - GitHub Actions: resolve the run ID from the check's `link`, then `gh run view <run-id> --log-failed`.
-  - External CI, with step 0's `headRefOid` as `<sha>`: `gh api repos/{owner}/{repo}/commits/<sha>/check-runs --jq '.check_runs[] | select(.conclusion=="failure") | {name, output}'`, and `gh api repos/{owner}/{repo}/commits/<sha>/status --paginate --jq '.statuses[] | select(.state=="failure" or .state=="error") | {context, description, target_url}'` for a check that reports as a commit status.
+  - External CI, with step 0's `headRefOid` as `<sha>`: `gh api repos/{owner}/{repo}/commits/<sha>/check-runs --paginate --jq '.check_runs[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="action_required") | {name, output}'`, and `gh api repos/{owner}/{repo}/commits/<sha>/status --paginate --jq '.statuses[] | select(.state=="failure" or .state=="error") | {context, description, target_url}'` for a check that reports as a commit status.
 
 ### Attributing a `bucket: cancel` check
 
