@@ -5,40 +5,33 @@ description: Resolves every open question in a PRD with the user. It sweeps the 
 
 # prd-questions
 
-Resolve every open decision in the PRD by asking the user directly, then fold each answer into the section it governs and empty the Open Questions section.
-
-## Input
-
-A repo containing `PRD.md` (or a named PRD file).
+Resolve every open decision in the PRD (`PRD.md`, or a named PRD file) with the user, fold each answer into the section it governs, and empty the Open Questions section.
 
 ## Steps
 
 ### 1. Sweep for questions
 
-Collect, in order:
+Collect all three groups:
 
 1. Every item in the **Open Questions** section.
 2. Inline ambiguities elsewhere ("TBD", "confirm", "assumed", hedged examples).
-3. Decisions embedded in **Post-MVP / roadmap** sections that were deferred without being decided.
+3. Decisions in the **Post-MVP / roadmap** section that were deferred without being decided.
 
-"All questions" means all three groups.
+Never ask a research task as a user decision. Put it in the `Scoping tasks (release scope)` subsection of the roadmap section, name the section it blocks, and keep it out of the deferred features. When the PRD has no such subsection, add it with the fixed sentence from `app-prd` (Rules, Research items).
 
 ### 2. Ask in batches
 
-Use the AskUserQuestion tool, **max 4 questions per call**, sequential calls until done:
+Ask every question that remains, with sequential AskUserQuestion calls of **max 4 questions**, grouped by theme (for example pricing, privacy, lifecycle).
 
-- Each question: 2–4 concrete options that name the actual competing designs and their tradeoffs. No bare yes/no options.
-- Put your recommended option **first**, labeled `(Recommended)`, and base the recommendation on reasons (privacy-preserving, simplest-correct, matches the PRD's stated priorities).
-- One question per decision. Never bundle two decisions into one option.
-- Post-MVP questions are fair game but mark them as such in the question text, and offer "Defer to scoping" as a legitimate recommended option when deciding now has no benefit.
+- One decision per question, with 2–4 concrete options that name the competing designs and their tradeoffs. No bare yes/no options.
+- Put your recommended option **first**, labeled `(Recommended)`, and give the reason (privacy-preserving, simplest-correct, matches the PRD's stated priorities).
+- Mark a Post-MVP question as such in its text. Offer "Defer to scoping" there, and recommend it when deciding now has no benefit. A decision deferred this way stays with its deferred feature, outside the `Scoping tasks (release scope)` subsection.
+- A free-text "Other" answer is the answer: fold it in verbatim. Ask one follow-up only if it contradicts itself.
 
 ### 3. Fold answers into the spec
 
-For every answer:
-
-- Edit the **owning section** — pricing answers into the pricing tables/rules, privacy answers into the privacy section, failure-handling into billing/lifecycle. The spec text states the decision plainly; no "per user decision on <date>" hedging inside the rule itself.
-- Update worked examples to match (and remove "unverified" hedges once confirmed).
-- Cross-reference where a rule spans sections (§-refs).
+- Edit the **owning section** so that the spec text states the decision plainly, with no "per user decision on <date>" note in the rule.
+- Update every other section the answer affects: contradicting text, worked examples, and "unverified" hedges that the answer confirms. Add §-references where a rule spans sections.
 
 ### 4. Close out
 
@@ -47,13 +40,4 @@ For every answer:
 
 ## Output
 
-One reply listing each decision in a compact sentence series, plus where it landed. Note the PRD PR is ready to merge if this was the last blocker.
-
-## Failure modes
-
-| Situation | Do this |
-|---|---|
-| User picks "Other" with free text | Treat as the answer; fold it in verbatim, ask one follow-up only if it's internally contradictory |
-| An answer contradicts existing spec text elsewhere | Update every affected section; call out the ripple in your reply |
-| More than ~12 questions found | Still ask them all; batch each AskUserQuestion call by theme (pricing, privacy, lifecycle) |
-| A "question" is really a research task, not a user decision | Don't ask it. Add it to the `Scoping tasks (release scope)` subsection of the roadmap section, and name the section it blocks, per `app-prd` (Rules, Research items). When the PRD has no such subsection, add it with the fixed sentence that rule gives. Never add the task to the deferred features |
+One reply that lists each decision compactly, where it landed, and any other section it changed. Note the PRD PR is ready to merge if this was the last blocker.
