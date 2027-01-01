@@ -63,7 +63,7 @@ Count every file on the edit list, tests and docs included, even when each edit 
 | 3 | Two or more viable designs that change the edit list, and the issue does not settle the choice. An architecture or consistency gap (Underspecified, Infeasible, Gaps, or Contradicts) with a named Optimal or a stated required rewrite is always 3 |
 | 4 | The correct behavior itself is undetermined, so no Optimal can be named after step 5 |
 
-A site that the trace found and the issue does not name makes Uncertainty 2 at least. A hard decision is never Uncertainty 0. For a gap, name in the verdict the one unknown that drives the grade.
+A site that the trace found and the issue does not name makes Uncertainty 2 at least. A hard decision is never Uncertainty 0. An architecture or consistency gap that is still open after step 5 is Uncertainty 3 at least; name in the verdict the one unknown that drives the grade.
 
 ### Verification (feeds Volume)
 
