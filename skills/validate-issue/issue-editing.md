@@ -6,9 +6,7 @@ Run from the current checkout without a worktree. Load `github-issue-format` bef
 
 Every verb, value, lifetime, owner, and proposed fix in the corrected text is a new claim. Trace each claim to code before writing it. Preserve verified differences between paths. Search repository instructions and nearby comments for single-writer, fail-closed, and field-routing invariants.
 
-## Perform the final consistency pass
-
-Before every `gh issue edit`, read the complete assembled body and confirm that each value or distinction repeated across sections agrees at every occurrence.
+Final consistency pass: before every `gh issue edit`, read the complete assembled body and confirm that each repeated value or distinction agrees at every occurrence.
 
 ## Edit the title
 
@@ -33,7 +31,7 @@ Validated with LLM: <prior model> | <effort> | Harness: <harness>
 Validated with LLM: <current model> | <effort> | Harness: <harness>
 ```
 
-The appended verb is always `Validated`. Prior `Created` and `Updated` lines stay exactly as written. Collapse exact duplicates only. When no footer exists, append the current `Validated` line. Use the model, effort, and harness that produced the edit: in continuous integration, the GitHub Action identifier from the system prompt; otherwise the interactive tool, such as Claude Code, Cursor, or Codex. A repository footer rule overrides this default.
+The appended verb is always `Validated`. Prior `Created` and `Updated` lines stay exactly as written. Collapse exact duplicates only. Use the model, effort, and harness that produced the edit; in continuous integration, the harness is the GitHub Action identifier from the system prompt. A repository footer rule overrides this default.
 
 ## Check for newer edits
 
