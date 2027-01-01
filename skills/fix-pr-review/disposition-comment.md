@@ -24,6 +24,9 @@ Growth check: diff <lines> lines vs <lines> at first push (<ratio>x); cycle <pr_
 ### Not changed (refuted)
 1. **<finding title>** — <code-grounded reason the suggestion does not apply> (`file:line`).
 
+### Not fixed (real defect)
+1. **<finding title>** — <why no feasible fix exists, your own included> (`file:line`).
+
 ### Resolved judgment calls (was Requires Human Review)
 1. **<finding title>** — implemented <the best solution and why, `file:line`>. Alternatives rejected: <one line each>.
    - Must survive: <case text, verbatim> — proof: <as under Fixed>.
