@@ -1,18 +1,14 @@
 # Design review procedure
 
-Read this file once, after claim tracing, for a proposal that step 2 flagged. Step 5a applies the Architecture sections and gives the Architecture verdict. Step 5b applies the Consistency sections and gives the Consistency verdict. The Failure policy section serves both steps.
+Step 5a gives the Architecture verdict, and step 5b gives the Consistency verdict. The Failure policy section serves both.
 
-Step 3 owns the claim evidence: set membership and the site set (rule 2), the broken baseline and the existing facilities with the work they avoid (rule 3), and the partition boundary and key (rule 7). Cite that evidence here. Trace again only a site or path that step 3 did not reach, and apply rule 7 here to each aggregate or shared state item that the proposal adds and that step 3 did not check.
+Cite the step 3 evidence: the site set (rule 2), the baseline and existing facilities (rule 3), and the partition boundary and key (rule 7). Trace again only what step 3 did not reach, and apply rule 7 to each aggregate or shared state item that the proposal adds and that step 3 did not check.
 
 ## Architecture (step 5a)
 
 ### Runtime topology
 
-Trace the hot path from its entrypoint. Identify processes, threads, containers, or requests; who spawns or dispatches them; and each lifetime. Cite the spawn or dispatch site.
-
-### Input caching and derived ownership
-
-Separate fetch/cache, compute/derive, authoritative storage, and consume/route concerns. An existing cache can deduplicate input/output without owning derived business results. Place each facility that step 3 rule 3 named at its layer.
+Trace the hot path from its entrypoint. Identify the processes, threads, containers, or requests, what dispatches them, and each lifetime. Cite the dispatch site. Separate fetch, compute, authoritative storage, and consume concerns: an existing cache can deduplicate input/output without owning the derived results.
 
 ### Ownership checklist
 
@@ -32,13 +28,11 @@ Mark the design Underspecified when a required answer is absent, and supply the 
 
 ### Isolation boundaries
 
-- Access across an isolation boundary (thread, process, worker, container, or host) needs a concrete mechanism: an inter-process contract, disk, database, queue, or shared service. Heap-only state has no such mechanism. Example: a private map in a forked worker is invisible to peer workers and ends with that worker.
-- A leaf-worker global has only that worker's scope.
-- The proposal must state when consumers recompute on a miss. Local recomputation on a miss can defeat deduplication or authoritative-store goals.
+Access across an isolation boundary (process, worker, container, or host) needs a concrete mechanism: an inter-process contract, disk, database, queue, or shared service. Heap state in one worker is invisible to its peers and ends with that worker. The proposal must state when consumers recompute on a miss, because local recomputation can defeat deduplication or an authoritative store.
 
 ### Layer placement
 
-Place fan-in, deduplication, cycle state, and routing in the orchestrator. Place per-job handling in workers, pure shared logic in one library, and restart-safe authority in persistence. Prefer existing inject or precompute paths over new infrastructure. When the proposed owner cannot see all consumers, cite the parent or service that can.
+Prefer the repo's existing inject or precompute paths over new infrastructure. When the proposed owner cannot see all consumers, cite the parent or service that can.
 
 ### Load and apply sequence
 
@@ -56,12 +50,12 @@ For Underspecified or Infeasible, add `Optimal direction (this repo):` with the 
 
 ### Lifetime and population
 
-Trace each proposed state item from creation through population and reads to clearing or restart. List every issue statement that says when the item is created, populated, read, cleared, or persisted, however it is worded. Then search the issue for `on add`, `on load`, `startup`, `boot`, `import`, `init`, `register`, `first access`, `each cycle`, `per cycle`, `reset`, `ephemeral`, `persist`, `cache`, `global`, and `shared`, and add each timing statement that the search finds and the list does not hold. The search only adds rows. It never removes or limits them. Each statement is one row:
+For each proposed state item, list every issue statement that says or implies when the item is created, populated, read, cleared, or persisted, however it is worded (`register`, `init`, `ephemeral`, `cache`, and `global` each imply a lifetime). Each statement is one row:
 
 | Source section | When | Medium | Survives restart |
 |---|---|---|---|
 
-Decide whether one store can satisfy every row. Mark Contradicts when statements require incompatible lifetimes, such as startup registration and cycle-only storage, or when one proposed noun uses incompatible timing words and the issue does not define separate layers. Cite the existing load, validation, or cycle hook that supports the correction.
+Mark Contradicts when no one store can satisfy every row, such as startup registration and cycle-only storage, and the issue does not define separate layers. Cite the existing load, validation, or cycle hook that supports the correction.
 
 ### Benefits
 
@@ -69,15 +63,13 @@ Judge each claimed deduplication, latency, or single-source benefit against the 
 
 ### Consumer coverage and migration boundaries
 
-Find all orchestrator, worker, subprocess, offline, and administrative consumers. Mark Gaps when the proposal migrates only part of the set and does not define a phase boundary. This check covers which consumers move. The ownership checklist covers how each consumer gets the data, and step 5c covers parallel paths.
+Find all orchestrator, worker, subprocess, offline, and administrative consumers. Mark Gaps when the proposal migrates only part of the set and does not define a phase boundary.
 
 ### Consistency verdict
 
 - **Consistent:** lifetime, population, benefits, consumer coverage, and failure behavior agree.
 - **Gaps:** statements do not conflict, but a required policy or deploy/consumer surface is missing.
 - **Contradicts:** two sections require incompatible ownership, timing, or scope; state the required rewrite.
-
-Any material Gaps or Contradicts finding requires an issue-description update.
 
 ## Failure policy (steps 5a and 5b)
 
