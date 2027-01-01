@@ -1,6 +1,6 @@
 # Re-review routing (fix-pr-review step 10)
 
-Step 10 uses sections 1 to 3. Step 4 and the loops use Growth check.
+Read sections 1 to 3 before you post any trigger, from a loop too.
 
 ## 1. Pick the bot
 
