@@ -107,7 +107,7 @@ One comment with each finding's outcome per [disposition-comment.md](disposition
 
 ### 10. Trigger the re-review
 
-One trigger, as its own comment, per [rereview-routing.md](rereview-routing.md) sections 1 to 3, routed on step 1's blocking record; a bare-LGTM merge-only run routes by step 7's merge re-review rule. Post none when the same trigger already follows this pass's disposition; report its comment URL and `created_at` in step 11 so a loop recovers it.
+One trigger, as its own comment, per [rereview-routing.md](rereview-routing.md) sections 1 to 3, routed on step 1's blocking record; a bare-LGTM merge-only run routes by step 7's merge re-review rule. Post none while a blocking finding sits under `### Not fixed (real defect)`: step 11 names it, and a maintainer decides. Post none when the same trigger already follows this pass's disposition; report its comment URL and `created_at` in step 11 so a loop recovers it.
 
 ### 11. Report to the user
 
